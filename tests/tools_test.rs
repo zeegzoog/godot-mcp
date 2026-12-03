@@ -6508,6 +6508,52 @@ async fn a_godot_path_the_person_did_not_allow_is_refused_before_godot_runs() {
     assert!(calls.exists(), "GODOT_PATH ran through the link");
 }
 
+/// A link that names an allowed executable is checked once and then not followed again: the
+/// server runs the executable the person listed, so a link changed after the check cannot
+/// swap in another program.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_godot_path_given_through_a_link_runs_the_listed_executable() {
+    let project = project_dir();
+    let configured = tempfile::tempdir().expect("configured engine dir");
+    let (default_godot, _) = exporting_godot(configured.path(), ONE_PRESET, "exit 1");
+    let custom = tempfile::tempdir().expect("custom engine dir");
+    let (custom_godot, custom_calls) = exporting_godot(
+        custom.path(),
+        ONE_PRESET,
+        "printf 'GDPC0123456789' > \"$out\"",
+    );
+    let cwd = tempfile::tempdir().expect("working dir");
+    let link = cwd.path().join("godot_link");
+    std::os::unix::fs::symlink(&custom_godot, &link).expect("link");
+    let tools = Arc::new(
+        ToolManager::new(
+            BridgeClient::new(free_port()),
+            CliRunner::new(default_godot),
+        )
+        .with_working_dir(cwd.path().to_path_buf())
+        .with_godot_paths(Some(custom_godot.clone())),
+    );
+    let result = tools
+        .call_tool(
+            "godot_export_project",
+            json!({
+                "preset": "Data",
+                "project_path": project.path(),
+                "godot_path": link,
+            }),
+        )
+        .await;
+    assert!(!result.is_error, "{}", text(&result));
+    let report: Value = serde_json::from_str(&text(&result)).expect("JSON report");
+    assert_eq!(
+        report["godot_path"],
+        custom_godot.display().to_string(),
+        "the listed executable ran, not the link"
+    );
+    assert!(custom_calls.exists(), "the listed executable exported");
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn an_unknown_preset_is_refused_before_anything_is_imported() {

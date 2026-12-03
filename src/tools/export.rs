@@ -716,7 +716,8 @@ async fn read_presets(cli: &CliRunner, project: &Path) -> Result<Value, ToolResu
 
 /// The executable `godot_path` names: an absolute path (so it never reads as an engine option)
 /// of an existing executable file that is `GODOT_PATH` or one of the executables the person
-/// listed in `GODOT_MCP_GODOT_PATHS`. Paths are compared after links are resolved.
+/// listed in `GODOT_MCP_GODOT_PATHS`. Paths are compared after links are resolved, and the
+/// answer is the path as `GODOT_PATH` or the list holds it, never the requested one.
 fn chosen_godot(
     requested: &str,
     configured: &Path,
@@ -755,14 +756,16 @@ fn chosen_godot(
         }
     }
     let real = path.canonicalize().unwrap_or_else(|_| path.clone());
+    // The listed executable runs, not the requested path: a link checked here could point
+    // elsewhere by the time the engine starts.
     let permitted = std::iter::once(configured)
         .chain(allowed.iter().map(PathBuf::as_path))
-        .any(|candidate| {
+        .find(|candidate| {
             candidate
                 .canonicalize()
                 .is_ok_and(|candidate| candidate == real)
         });
-    if !permitted {
+    let Some(permitted) = permitted else {
         return Err(ToolResult::error(
             format!(
                 "godot_path {requested:?} is not one of the Godot executables the person allowed: only GODOT_PATH and the executables listed in GODOT_MCP_GODOT_PATHS may be run, so nothing was exported"
@@ -772,8 +775,8 @@ fn chosen_godot(
                 "Or leave godot_path out to export with GODOT_PATH",
             ],
         ));
-    }
-    Ok(path)
+    };
+    Ok(permitted.to_path_buf())
 }
 
 fn presets_file(project: &Path) -> String {

@@ -222,16 +222,26 @@ fn pattern_parts(project: &Path, entry: &str) -> Result<(PathBuf, Vec<String>), 
 
 /// Whether the names of a path match the names of a pattern, where `**` stands for any number
 /// of folders and `*` and `?` work inside one name.
+///
+/// Filled from the ends, one cell per pair of positions: trying each way to share the path among
+/// several `**` would take time exponential in their number.
 fn glob_match(pattern: &[String], path: &[&str]) -> bool {
-    match pattern.split_first() {
-        None => path.is_empty(),
-        Some((first, rest)) if first == "**" => {
-            (0..=path.len()).any(|skip| glob_match(rest, &path[skip..]))
+    let width = path.len() + 1;
+    // rest[p * width + n]: whether pattern[p..] matches path[n..].
+    let mut rest = vec![false; (pattern.len() + 1) * width];
+    rest[pattern.len() * width + path.len()] = true;
+    for p in (0..pattern.len()).rev() {
+        for n in (0..=path.len()).rev() {
+            rest[p * width + n] = if pattern[p] == "**" {
+                rest[(p + 1) * width + n] || (n < path.len() && rest[p * width + n + 1])
+            } else {
+                n < path.len()
+                    && rest[(p + 1) * width + n + 1]
+                    && wildcard_match(&pattern[p], path[n])
+            };
         }
-        Some((first, rest)) => path
-            .split_first()
-            .is_some_and(|(name, others)| wildcard_match(first, name) && glob_match(rest, others)),
     }
+    rest[0]
 }
 
 /// The files under `dir`, as Godot's file system sees them: hidden entries, folders with a
@@ -855,6 +865,37 @@ mod tests {
         assert!(glob_match(&pattern("**/icon?.svg"), &path("ui/icon1.svg")));
         assert!(glob_match(&pattern("**"), &path("a/b/c")));
         assert!(!glob_match(&pattern("art/*.png"), &path("other/a.png")));
+        assert!(glob_match(&pattern("**/**/a.png"), &path("a.png")));
+        assert!(glob_match(
+            &pattern("a/**/**/b/*.png"),
+            &path("a/x/b/c.png")
+        ));
+        assert!(!glob_match(&pattern("a/**/b/**/c"), &path("a/b/x/d")));
+    }
+
+    #[test]
+    fn many_double_stars_do_not_backtrack_without_end() {
+        // A pattern may hold about 170 `**` names; trying every way to share a deep path among
+        // them would not end, and a call that never awaits cannot be cancelled.
+        let stars = vec!["**".to_string(); 170];
+        let mut many = stars.clone();
+        many.push("missing.png".into());
+        let mut interleaved: Vec<String> = Vec::new();
+        for _ in 0..80 {
+            interleaved.push("**".into());
+            interleaved.push("*".into());
+        }
+        interleaved.push("missing.png".into());
+        let deep: Vec<String> = (0..40).map(|index| format!("d{index}")).collect();
+        let mut path: Vec<&str> = deep.iter().map(String::as_str).collect();
+        path.push("a.png");
+        let started = std::time::Instant::now();
+        assert!(!glob_match(&many, &path));
+        assert!(!glob_match(&interleaved, &path));
+        let mut found = stars;
+        found.push("a.png".into());
+        assert!(glob_match(&found, &path));
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
 
     fn project() -> tempfile::TempDir {

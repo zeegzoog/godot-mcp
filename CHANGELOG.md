@@ -8,6 +8,10 @@ Releases 0.5.1 to 0.15.0 were built once per Godot version, from the branches `g
 
 ## [Unreleased]
 
+### Fixed
+
+- `godot_validate_script` without a language server no longer fails a script that uses one of the project's autoloads. `godot --headless --check-only` does not load autoloads, so Godot reported `Identifier not found: <Name>` after its analyzer had accepted the name. When every error is such a reference to a singleton autoload in `project.godot` (or a script depending on one), the check passes and says the references were not compiled; any other error still fails it.
+
 ## [0.17.0] - 2026-12-03
 
 Many files' import parameters change with one reimport, an export can run a custom engine build, `godot_run_output` lists what the debugger's Errors tab counts, and the game takes mouse wheel notches. Update the addon together with the server (`godot_update_addon`, `restart_editor: true` while the editor has the project open): the Errors list of a game started with Play, the wheel and the new `godot_game_set` values come from the addon.

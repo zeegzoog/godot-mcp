@@ -1931,7 +1931,25 @@ impl CliRunner {
         let stderr = strip_banner(&String::from_utf8_lossy(&output.stderr));
 
         if output.status.success() && stderr.is_empty() {
-            Ok(Self::HEADLESS_PARSE_CLEAN.into())
+            return Ok(Self::HEADLESS_PARSE_CLEAN.into());
+        }
+        // `--check-only` exits before Godot registers the project's autoloads, so the compiler
+        // (which runs after the parser and analyzer passed) fails on the first reference to one.
+        let autoloads = match project_path {
+            Some(proj) => tokio::fs::read_to_string(proj.join("project.godot"))
+                .await
+                .map(|text| autoload_singletons(&text))
+                .unwrap_or_default(),
+            None => Vec::new(),
+        };
+        // The exit status is not required: it differs between platforms after a script failed to
+        // load (0 on macOS, not on the Linux CI runners), and every stderr line is accounted for.
+        if let Some(names) = only_autoload_errors(&stderr, &autoloads) {
+            Ok(format!(
+                "{}\n{}",
+                Self::HEADLESS_PARSE_CLEAN,
+                autoloads_not_checked(&names)
+            ))
         } else {
             let mut report = Vec::new();
             if !stdout.is_empty() {
@@ -1946,6 +1964,70 @@ impl CliRunner {
             Err(McpError::Validation(report.join("\n")))
         }
     }
+}
+
+/// The singleton autoloads (`Name="*res://..."` in `[autoload]`) a `project.godot` declares: the
+/// names a script may use as global identifiers.
+pub fn autoload_singletons(project_godot: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut in_section = false;
+    for line in project_godot.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_section = line == "[autoload]";
+            continue;
+        }
+        if !in_section {
+            continue;
+        }
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
+        let name = name.trim();
+        if value.trim().starts_with("\"*") && !name.is_empty() && !names.iter().any(|n| n == name) {
+            names.push(name.to_string());
+        }
+    }
+    names
+}
+
+/// The autoloads named by a headless check's errors when every error it printed comes from a
+/// reference to one of `autoloads`, else `None`. The compiler stops at the first such
+/// reference (and fails every script that depends on that one), while the parser and the
+/// analyzer, which run first and report `Parse Error`s, know the autoloads.
+fn only_autoload_errors(stderr: &str, autoloads: &[String]) -> Option<Vec<String>> {
+    const UNKNOWN: &str = "SCRIPT ERROR: Compile Error: Identifier not found: ";
+    const DEPENDENCY: &str = "SCRIPT ERROR: Compile Error: Failed to compile depended scripts.";
+    let mut names: Vec<String> = Vec::new();
+    for line in stderr.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with("at: ") || line == DEPENDENCY {
+            continue;
+        }
+        if let Some(name) = line.strip_prefix(UNKNOWN) {
+            let name = name.trim();
+            if !autoloads.iter().any(|autoload| autoload == name) {
+                return None;
+            }
+            if !names.iter().any(|known| known == name) {
+                names.push(name.to_string());
+            }
+            continue;
+        }
+        let load_failed = line.starts_with("ERROR: Failed to load script \"")
+            && line.ends_with("with error \"Compilation failed\".");
+        if !load_failed {
+            return None;
+        }
+    }
+    (!names.is_empty()).then_some(names)
+}
+
+/// What a headless check that only failed on autoload references says about them.
+fn autoloads_not_checked(names: &[String]) -> String {
+    format!(
+        "References to the project's autoloads ({}) were not compiled: --check-only does not load autoloads, so the compiler stops at the first one; the parser and analyzer passed. godot_code_diagnostics checks them fully.",
+        names.join(", ")
+    )
 }
 
 /// Creates a new, empty directory for one engine call; it is removed by the caller. On Unix only
@@ -2422,6 +2504,43 @@ mod tests {
 
     /// A scratch folder holds the request and the answer of one engine call (scene paths,
     /// screenshots): in the shared temporary directory, no other user may read it.
+    #[test]
+    fn autoload_singletons_are_read_from_the_autoload_section_only() {
+        let project = "config_version=5\n\n[application]\n\nconfig/name=\"x\"\nNotThis=\"*res://a.gd\"\n\n[autoload]\n\nSettings=\"*res://settings.gd\"\nInputActions=\"*uid://abc\"\nPlain=\"res://plain.gd\"\n\n[input]\n\nOther=\"*res://b.gd\"\n";
+        assert_eq!(
+            super::autoload_singletons(project),
+            ["Settings", "InputActions"]
+        );
+        assert!(super::autoload_singletons("config_version=5\n").is_empty());
+    }
+
+    /// Godot 4.8's `--check-only` output for a script (and a script depending on it) that uses
+    /// the autoload `Settings`.
+    const AUTOLOAD_ONLY: &str = "SCRIPT ERROR: Compile Error: Identifier not found: Settings\n          at: GDScript::reload (res://user.gd:3)\nSCRIPT ERROR: Compile Error: Failed to compile depended scripts.\n          at: GDScript::reload (res://dep.gd:0)\nERROR: Failed to load script \"res://dep.gd\" with error \"Compilation failed\".\n   at: load (modules/gdscript/gdscript_resource_format.cpp:50)";
+
+    #[test]
+    fn errors_that_only_name_autoloads_are_recognised() {
+        let autoloads = vec!["Settings".to_string(), "Other".to_string()];
+        assert_eq!(
+            super::only_autoload_errors(AUTOLOAD_ONLY, &autoloads),
+            Some(vec!["Settings".to_string()])
+        );
+        // An identifier that is not an autoload is a real error.
+        assert_eq!(
+            super::only_autoload_errors(AUTOLOAD_ONLY, &["Other".to_string()]),
+            None
+        );
+        // Any other line keeps the failure, as does a parse error next to the autoload one.
+        let parse = "SCRIPT ERROR: Parse Error: Identifier \"Nope\" not declared in the current scope.\n          at: GDScript::reload (res://bad.gd:4)\nERROR: Failed to load script \"res://bad.gd\" with error \"Parse error\".";
+        assert_eq!(super::only_autoload_errors(parse, &autoloads), None);
+        let mixed = format!("{AUTOLOAD_ONLY}\n{parse}");
+        assert_eq!(super::only_autoload_errors(&mixed, &autoloads), None);
+        // Nothing about an autoload: not this case.
+        let load_only =
+            "ERROR: Failed to load script \"res://x.gd\" with error \"Compilation failed\".";
+        assert_eq!(super::only_autoload_errors(load_only, &autoloads), None);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_scratch_folder_is_private_to_this_user() {

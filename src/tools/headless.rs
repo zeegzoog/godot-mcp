@@ -8,7 +8,8 @@ use super::run::StaleImports;
 use super::{ToolManager, bridge_error_result, code, missing_argument, str_arg, user_args_of};
 use crate::bridge_protocol::for_editor;
 use crate::cli_runner::{
-    SET_RESOURCE_MARKER, ScriptErrorLoc, ScriptRun, binary_uid_limit, script_load_failure,
+    CliRunner, SET_RESOURCE_MARKER, ScriptErrorLoc, ScriptRun, binary_uid_limit,
+    script_load_failure,
 };
 use crate::error::McpError;
 use crate::godot::class_cache;
@@ -942,8 +943,11 @@ impl ToolManager {
             .await
         {
             Ok(msg) => ScriptCheck::Checked(finish(match lsp_problem {
+                // Keeps what the check added after its clean line (autoloads it could not compile).
                 Some(error) => ToolResult::text(format!(
-                    "No parse errors (headless check). Analyzer warnings were not checked: the language server was reached but did not answer ({error}); retry, or use godot_code_diagnostics."
+                    "No parse errors (headless check). Analyzer warnings were not checked: the language server was reached but did not answer ({error}); retry, or use godot_code_diagnostics.{}",
+                    msg.strip_prefix(CliRunner::HEADLESS_PARSE_CLEAN)
+                        .unwrap_or_default()
                 )),
                 None => ToolResult::text(msg),
             })),

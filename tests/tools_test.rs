@@ -531,6 +531,112 @@ async fn validate_script_says_warnings_were_not_checked_when_no_language_server_
     assert!(diagnostics.description.contains("warning"));
 }
 
+/// A Godot stand-in that prints `stderr` to its standard error and exits with `status`, as
+/// `godot --headless --check-only` does when a script fails to load (0 on macOS, not on Linux).
+#[cfg(unix)]
+fn check_only_godot(dir: &Path, stderr: &str, status: u8) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let message = dir.join("stderr.txt");
+    std::fs::write(&message, stderr).expect("stderr text");
+    let path = dir.join("check_only_godot.sh");
+    std::fs::write(
+        &path,
+        format!(
+            "#!/bin/sh\necho 'Godot Engine v4.8.rc1.official - https://godotengine.org'\ncat '{}' >&2\nexit {status}\n",
+            message.display()
+        ),
+    )
+    .expect("check-only godot");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod check-only godot");
+    path
+}
+
+/// Validates `res://run.gd` (which uses the autoload `Settings`) in a project that declares it,
+/// with a Godot stand-in whose check prints `stderr` and no language server.
+#[cfg(unix)]
+async fn validate_with_autoload(stderr: &str, status: u8) -> godot_mcp::protocol::ToolResult {
+    let project = project_dir();
+    std::fs::write(
+        project.path().join("project.godot"),
+        "config_version=5\n\n[application]\n\nconfig/name=\"Test\"\n\n[autoload]\n\nSettings=\"*res://settings.gd\"\n",
+    )
+    .expect("project.godot");
+    write_script(
+        project.path(),
+        "settings.gd",
+        b"extends Node\nfunc get_value(key: String) -> int:\n\treturn 1\n",
+    );
+    write_script(
+        project.path(),
+        "run.gd",
+        b"extends Node\nfunc _ready() -> void:\n\tprint(Settings.get_value(\"a\"))\n",
+    );
+    let engine = tempfile::tempdir().expect("engine dir");
+    let cwd = tempfile::tempdir().expect("working dir");
+    let tools = Arc::new(
+        ToolManager::new(
+            BridgeClient::new(free_port()),
+            CliRunner::new(check_only_godot(engine.path(), stderr, status)),
+        )
+        .with_working_dir(cwd.path().to_path_buf())
+        .with_lsp_port(free_port()),
+    );
+    tools
+        .call_tool(
+            "godot_validate_script",
+            json!({"script_path": "res://run.gd", "project_path": project.path()}),
+        )
+        .await
+}
+
+/// `--check-only` does not load autoloads, so the compiler fails on a reference to one after the
+/// analyzer accepted it. That is not an error in the script.
+#[cfg(unix)]
+#[tokio::test]
+async fn validate_script_does_not_fail_a_script_for_using_an_autoload() {
+    for status in [0, 1] {
+        let result = validate_with_autoload(
+            "SCRIPT ERROR: Compile Error: Identifier not found: Settings\n          at: GDScript::reload (res://run.gd:3)\nERROR: Failed to load script \"res://run.gd\" with error \"Compilation failed\".\n   at: load (modules/gdscript/gdscript_resource_format.cpp:50)\n",
+            status,
+        )
+        .await;
+        assert!(!result.is_error, "exit {status}: {}", text(&result));
+        let shown = text(&result);
+        assert!(
+            shown.contains("No parse errors (headless check)"),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("autoloads (Settings) were not compiled"),
+            "{shown}"
+        );
+        assert!(shown.contains("godot_code_diagnostics"), "{shown}");
+    }
+}
+
+/// A name the project does not declare as an autoload, or a parse error next to an autoload
+/// reference, still fails the check.
+#[cfg(unix)]
+#[tokio::test]
+async fn validate_script_still_fails_real_errors_in_a_script_using_an_autoload() {
+    let unknown = validate_with_autoload(
+        "SCRIPT ERROR: Compile Error: Identifier not found: Nope\n          at: GDScript::reload (res://run.gd:3)\nERROR: Failed to load script \"res://run.gd\" with error \"Compilation failed\".\n",
+        1,
+    )
+    .await;
+    assert!(unknown.is_error, "{}", text(&unknown));
+    assert!(text(&unknown).contains("Nope"), "{}", text(&unknown));
+
+    let parse = validate_with_autoload(
+        "SCRIPT ERROR: Parse Error: Cannot assign a value of type \"String\" as \"int\".\n          at: GDScript::reload (res://run.gd:4)\nERROR: Failed to load script \"res://run.gd\" with error \"Parse error\".\n",
+        1,
+    )
+    .await;
+    assert!(parse.is_error, "{}", text(&parse));
+    assert!(text(&parse).contains("Parse Error"), "{}", text(&parse));
+}
+
 /// A Godot stand-in that exits cleanly and prints nothing, so a headless check looks successful.
 fn quiet_godot(dir: &Path) -> PathBuf {
     #[cfg(windows)]

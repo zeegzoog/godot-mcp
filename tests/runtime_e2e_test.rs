@@ -1771,6 +1771,76 @@ async fn validate_script_lists_a_shadowed_global_when_the_language_server_is_up(
     assert!(shown.contains("warning"), "{shown}");
 }
 
+/// Without a language server the check is `godot --headless --check-only`, which does not load
+/// the project's autoloads. A script (and a script depending on it) using an autoload validates
+/// clean, saying the references were not compiled; a real error in the same script still fails.
+#[tokio::test]
+#[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
+async fn validate_script_without_a_language_server_accepts_the_projects_autoloads() {
+    let project = project();
+    let root = project.path();
+    let config = std::fs::read_to_string(root.join("project.godot")).unwrap();
+    std::fs::write(
+        root.join("project.godot"),
+        format!("{config}\n[autoload]\n\nSettings=\"*res://scripts/settings.gd\"\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("scripts/settings.gd"),
+        "extends Node\n\nfunc get_value(key: String) -> int:\n\treturn key.length()\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("scripts/run.gd"),
+        "extends Node\n\nfunc _ready() -> void:\n\tprint(Settings.get_value(\"volume\"))\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("scripts/uses_run.gd"),
+        "extends Node\n\nconst Run = preload(\"res://scripts/run.gd\")\n\nfunc _ready() -> void:\n\tadd_child(Run.new())\n",
+    )
+    .unwrap();
+    let tools = Arc::new(
+        ToolManager::new(BridgeClient::new(9_001), CliRunner::new(godot_path()))
+            .with_working_dir(root.to_path_buf())
+            .with_lsp_port(common::free_port()),
+    );
+    for script in ["res://scripts/run.gd", "res://scripts/uses_run.gd"] {
+        let result = call(
+            &tools,
+            "godot_validate_script",
+            json!({"project_path": root, "script_path": script}),
+        )
+        .await;
+        assert!(!result.is_error, "{script}: {}", text_of(&result));
+        let shown = text_of(&result);
+        assert!(
+            shown.contains("No parse errors (headless check)"),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("autoloads (Settings) were not compiled"),
+            "{shown}"
+        );
+    }
+
+    std::fs::write(
+        root.join("scripts/run.gd"),
+        "extends Node\n\nfunc _ready() -> void:\n\tprint(Settings.get_value(\"volume\"))\n\tvar count: int = \"many\"\n\tprint(Missing.value, count)\n",
+    )
+    .unwrap();
+    let broken = call(
+        &tools,
+        "godot_validate_script",
+        json!({"project_path": root, "script_path": "res://scripts/run.gd"}),
+    )
+    .await;
+    assert!(broken.is_error, "{}", text_of(&broken));
+    let shown = text_of(&broken);
+    assert!(shown.contains("Missing"), "{shown}");
+    assert!(!shown.contains("were not compiled"), "{shown}");
+}
+
 #[tokio::test]
 #[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
 async fn language_server_answers_the_same_script_again() {

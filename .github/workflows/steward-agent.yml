@@ -53,7 +53,7 @@ jobs:
         run: chmod -R a-w .agents
 
       # Pinned to a commit; update the SHA and the version comment together.
-      - uses: anthropics/claude-code-action@cc98b3ae241b0fcfb6a42a2690751afffecb4452 # v1.0.278
+      - uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         env:
           STEWARD_BOARD_QUEUE: ${{ runner.temp }}/steward-board-queue.txt
           STEWARD_RUN: ${{ github.run_id }}

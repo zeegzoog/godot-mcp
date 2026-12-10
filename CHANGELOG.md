@@ -8,6 +8,10 @@ Releases 0.5.1 to 0.15.0 were built once per Godot version, from the branches `g
 
 ## [Unreleased]
 
+### Fixed
+
+- `godot_export_project` takes an existing folder as `output_path` only for a macOS preset and a path ending in `.app`, where the export replaces the bundle. A preset of another platform, which cannot write a folder there, is refused as before with "is a folder", so an export cannot be pointed at a folder of the project that merely has `.app` in its name.
+
 ## [0.18.0] - 2026-12-10
 
 A scene node gets a script without an editor, aimed screenshots come out right in more projects and say when they show nothing, and exports to a macOS `.app` or an Xcode project are recognised. Update the addon together with the server (`godot_update_addon`, `restart_editor: true` while the editor has the project open): the aimed screenshot fixes come from the addon.

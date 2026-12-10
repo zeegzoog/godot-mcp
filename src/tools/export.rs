@@ -373,7 +373,7 @@ async fn export(tools: &ToolManager, args: &Value) -> ToolResult {
             ],
         );
     };
-    let output = match output_file(&project, requested, mode) {
+    let output = match output_file(&project, requested, mode, &platform) {
         Ok(output) => output,
         Err(problem) => {
             return ToolResult::error(
@@ -708,11 +708,17 @@ pub(super) fn is_option_key(key: &str) -> bool {
 
 /// The absolute file an export writes: inside the project, not in `.godot/`, not a project
 /// file, and with the extension `--export-pack` accepts in pack mode.
-fn output_file(project: &Path, requested: &str, mode: ExportMode) -> Result<PathBuf, String> {
+fn output_file(
+    project: &Path,
+    requested: &str,
+    mode: ExportMode,
+    platform: &str,
+) -> Result<PathBuf, String> {
     let output = resolve_in_project(project, requested)?;
     let relative = output.strip_prefix(project).unwrap_or(&output);
-    // A macOS export to a path ending in .app writes the bundle folder, and replaces it.
-    if relative.as_os_str().is_empty() || (output.is_dir() && !is_app_bundle(&output)) {
+    // A macOS export to a path ending in .app writes the bundle folder, and replaces it. No other
+    // platform may name an existing folder, whatever its name ends in.
+    if relative.as_os_str().is_empty() || (output.is_dir() && !is_macos_bundle(&output, platform)) {
         return Err(format!(
             "output_path {requested:?} is a folder; name the file to write, such as build/game.pck"
         ));
@@ -1014,7 +1020,7 @@ fn export_outputs(output: &Path, platform: &str) -> Vec<ExportOutput> {
             complete: true,
         });
     } else if meta.is_some_and(|meta| meta.is_dir()) {
-        let bundle = is_app_bundle(output);
+        let bundle = is_macos_bundle(output, platform);
         let (newest, size) = folder_stats(output);
         found.push(ExportOutput {
             path: output.to_path_buf(),
@@ -1047,9 +1053,12 @@ fn export_outputs(output: &Path, platform: &str) -> Vec<ExportOutput> {
     found
 }
 
-fn is_app_bundle(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("app"))
+/// A path ending in `.app` that a macOS export writes as a bundle folder.
+fn is_macos_bundle(path: &Path, platform: &str) -> bool {
+    platform.eq_ignore_ascii_case("macOS")
+        && path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("app"))
 }
 
 /// The newest modification time and the total size of the regular files under `root`,
@@ -1169,10 +1178,27 @@ mod tests {
     fn the_output_stays_inside_the_project_and_off_its_files() {
         let project = tempfile::tempdir().expect("project");
         std::fs::write(project.path().join("project.godot"), "").expect("project.godot");
-        let pack = output_file(project.path(), "build/game.pck", ExportMode::Pack).expect("pck");
+        let pack =
+            output_file(project.path(), "build/game.pck", ExportMode::Pack, "Linux").expect("pck");
         assert!(pack.is_absolute() && pack.ends_with("build/game.pck"));
-        assert!(output_file(project.path(), "res://out/data.zip", ExportMode::Pack).is_ok());
-        assert!(output_file(project.path(), "build/game.arm32", ExportMode::Release).is_ok());
+        assert!(
+            output_file(
+                project.path(),
+                "res://out/data.zip",
+                ExportMode::Pack,
+                "Linux"
+            )
+            .is_ok()
+        );
+        assert!(
+            output_file(
+                project.path(),
+                "build/game.arm32",
+                ExportMode::Release,
+                "Linux"
+            )
+            .is_ok()
+        );
         for (bad, mode) in [
             ("../game.pck", ExportMode::Pack),
             ("/elsewhere/game.pck", ExportMode::Pack),
@@ -1182,8 +1208,34 @@ mod tests {
             (".godot/game.pck", ExportMode::Pack),
             ("res://", ExportMode::Release),
         ] {
-            assert!(output_file(project.path(), bad, mode).is_err(), "{bad}");
+            assert!(
+                output_file(project.path(), bad, mode, "Linux").is_err(),
+                "{bad}"
+            );
         }
+    }
+
+    #[test]
+    fn only_a_macos_export_may_name_an_existing_app_folder() {
+        let project = tempfile::tempdir().expect("project");
+        std::fs::write(project.path().join("project.godot"), "").expect("project.godot");
+        std::fs::create_dir_all(project.path().join("tools.app/data")).expect("folder");
+        for platform in ["macOS", "macos"] {
+            let output = output_file(project.path(), "tools.app", ExportMode::Release, platform)
+                .expect("a macOS bundle");
+            assert!(output.ends_with("tools.app"));
+        }
+        for platform in ["Linux", "Windows Desktop", "iOS", "Web", ""] {
+            let refused = output_file(project.path(), "tools.app", ExportMode::Debug, platform);
+            assert!(
+                refused.is_err_and(|problem| problem.contains("is a folder")),
+                "{platform}"
+            );
+        }
+        // A folder that does not end in .app is never a bundle, and a new .app path is a file path.
+        std::fs::create_dir_all(project.path().join("build")).expect("folder");
+        assert!(output_file(project.path(), "build", ExportMode::Release, "macOS").is_err());
+        assert!(output_file(project.path(), "new.app", ExportMode::Release, "Linux").is_ok());
     }
 
     #[test]

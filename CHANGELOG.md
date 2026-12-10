@@ -8,6 +8,10 @@ Releases 0.5.1 to 0.15.0 were built once per Godot version, from the branches `g
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-10
+
+A scene node gets a script without an editor, aimed screenshots come out right in more projects and say when they show nothing, and exports to a macOS `.app` or an Xcode project are recognised. Update the addon together with the server (`godot_update_addon`, `restart_editor: true` while the editor has the project open): the aimed screenshot fixes come from the addon.
+
 ### Added
 
 - Without an editor, `godot_create_scene` takes a global `class_name` as `root_type`, as it does with the editor: it looks the class up in `.godot/global_script_class_cache.cfg`, writes its native base (following global bases) as the root's type and attaches its script as an `ext_resource`, by uid when the script has a `.uid` file. An abstract class, a class whose base is not a Node, and a class listed for a script that is gone are refused. It used to answer that the class "is not a Node type".
@@ -15,6 +19,11 @@ Releases 0.5.1 to 0.15.0 were built once per Godot version, from the branches `g
 
 ### Fixed
 
+- `godot_export_project` counts what an export leaves as its output when that is not one file: a macOS export to a path ending in `.app` writes the bundle folder (and replaces an existing one), and an iOS, visionOS or watchOS export that only makes the project (or runs on a host without Xcode) leaves `<name>.xcodeproj` next to the output path. The answer names it in `output_kind` (`app_bundle`, `xcode_project`, `folder` or `file`) and its size, and an export whose bundle has no `Contents/Info.plist` or whose project has no `project.pbxproj` is reported as incomplete. Both used to come back as "wrote no file" with `ok: false`.
+- `godot_game_screenshot` with `aim` no longer looks from the origin along -Z in a project with `physics/common/physics_interpolation` on, where the temporary camera was drawn from its interpolated transform before the next physics tick and often returned an all-black picture. The temporary camera now opts out of physics interpolation.
+- `godot_game_screenshot` with `aim` and no `up` takes the picture's up against the world's gravity (the game's physics space, else the project's default gravity), so a world whose up is +Z is no longer shot on its side. The answer's `aim` reports `up` and `up_from`.
+- `godot_game_screenshot` says `NEARLY ONE COLOUR` when 98% or more of a sampled grid of the picture is one colour, with what to check (the aim, the current camera, whether the scene has loaded), so a black or empty image is not taken for a view of the scene. The runtime answer carries `uniform` with the share and the colour.
+- A managed game that ends while another run of the same project is still going leaves `override.cfg` pointing at that run's runtime. Each run writes the path of its own runtime copy, so when the run started last ended first, the file named a copy that was already removed and the earlier run's autoload failed to load; a lease whose run has no runtime left no longer keeps the autoload either.
 - `godot_validate_script` without a language server no longer fails a script that uses one of the project's autoloads. `godot --headless --check-only` does not load autoloads, so Godot reported `Identifier not found: <Name>` after its analyzer had accepted the name. When every error is such a reference to a singleton autoload in `project.godot` (or a script depending on one), the check passes and says the references were not compiled; any other error still fails it.
 - `godot_set_export_preset` takes the option names Godot spells with `@`, such as the iOS `storyboard/custom_image@2x` and `storyboard/custom_image@3x`; they were refused as names Godot does not use. A full-width `＠` is refused with a pointer to the ASCII `@`.
 - `godot_set_export_preset` sets a Color option, such as the iOS `storyboard/custom_bg_color`, from `"Color(r, g, b, a)"` or an HTML colour `"#rrggbb"` / `"#rrggbbaa"`, and stores a Color. A string was refused as a value of another type. An option the preset does not store yet becomes a Color from the `Color(...)` form only.
@@ -508,7 +517,8 @@ part of every release), and note the behaviour changes below.
   property operations, viewport capture), headless CLI fallback for version, script validation
   and launching the editor.
 
-[Unreleased]: https://github.com/zeegzoog/godot-mcp/compare/v0.17.0...master
+[Unreleased]: https://github.com/zeegzoog/godot-mcp/compare/v0.18.0...master
+[0.18.0]: https://github.com/zeegzoog/godot-mcp/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/zeegzoog/godot-mcp/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/zeegzoog/godot-mcp/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/zeegzoog/godot-mcp/compare/v0.15.0...v0.16.0

@@ -1425,3 +1425,94 @@ fn a_release_tag_must_sit_on_master_with_the_version_and_the_notes() {
         "a manifest that says another version must be refused:\n{text}"
     );
 }
+
+/// A directory whose `gh` prints `stdout` and exits with `exit`, whatever it is asked: the shape
+/// of `gh api ... --jq`, whose filter the real client applies.
+fn scripted_gh(stdout: &str, exit: i32) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("scripted gh directory");
+    let script = dir.path().join("gh");
+    std::fs::write(
+        &script,
+        format!("#!/usr/bin/env bash\ncat <<'EOF'\n{stdout}EOF\nexit {exit}\n"),
+    )
+    .expect("scripted gh");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("make the scripted gh executable");
+    }
+    dir
+}
+
+fn advisories(bash: &Path, gh: &Path, offline: &str) -> (bool, String) {
+    let path = std::env::join_paths(std::iter::once(gh.to_path_buf()).chain(
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
+    ))
+    .expect("PATH");
+    let path = path.to_string_lossy().into_owned();
+    run_script(
+        bash,
+        "api.sh",
+        &["advisories"],
+        &[
+            ("PATH", path.as_str()),
+            ("GITHUB_REPOSITORY", "owner/project"),
+            ("STEWARD_OFFLINE", offline),
+        ],
+    )
+}
+
+#[test]
+fn private_security_reports_are_counted_and_never_read_as_none_when_unknown() {
+    let Some(bash) = bash() else {
+        eprintln!("skipped: no bash found (Git for Windows' bash on Windows)");
+        return;
+    };
+    let two = "GHSA-aaaa-bbbb-cccc triage high age=3d reporter=someone fork=owner/project-ghsa-aaaa-bbbb-cccc\n\
+               GHSA-dddd-eeee-ffff draft medium age=9d reporter=someone fork=none\n";
+    let gh = scripted_gh(two, 0);
+    let (ok, text) = advisories(&bash, gh.path(), "0");
+    assert!(ok, "{text}");
+    let mut lines = text.lines();
+    assert_eq!(lines.next(), Some("advisories=2"), "{text}");
+    assert_eq!(lines.count(), 2, "one line per advisory:\n{text}");
+
+    let gh = scripted_gh("", 0);
+    let (_, text) = advisories(&bash, gh.path(), "0");
+    assert_eq!(text.trim(), "advisories=0", "{text}");
+
+    // No access to the advisories (a token without the right) is not "none".
+    let gh = scripted_gh("", 1);
+    let (ok, text) = advisories(&bash, gh.path(), "0");
+    assert!(ok, "{text}");
+    assert_eq!(text.trim(), "advisories=unknown", "{text}");
+
+    // Offline makes no call at all, and says so the same way.
+    let (_, text) = advisories(&bash, gh.path(), "1");
+    assert_eq!(text.trim(), "advisories=unknown", "{text}");
+}
+
+#[test]
+fn a_release_looks_at_private_security_reports_and_nothing_deletes_their_forks() {
+    let release = read(".agents/skills/release/SKILL.md");
+    let steward = read(&format!("{SKILL}/SKILL.md"));
+    for (name, text) in [("release", &release), ("repo-steward", &steward)] {
+        assert!(
+            text.contains("api.sh advisories"),
+            "the {name} skill must read the private security reports with `api.sh advisories`"
+        );
+    }
+    let never = steward
+        .lines()
+        .find(|line| line.starts_with("**Never**"))
+        .expect("SKILL.md has a Never line");
+    assert!(
+        never.contains("security advisory") && never.contains("temporary private fork"),
+        "the steward must never accept, publish, close or delete an advisory or its fork:\n{never}"
+    );
+    assert!(
+        release.contains("Never delete a temporary fork by hand"),
+        "the release procedure must say why the advisory forks stay"
+    );
+}

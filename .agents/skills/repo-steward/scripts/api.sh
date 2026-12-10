@@ -8,6 +8,10 @@
 #   api.sh pr-commits <n>           a pull request's commits with one parent (merges left out)
 #   api.sh required-checks <branch> the branch protection's required checks, one per line
 #   api.sh released-in <sha>        the first release tag (release.tag_pattern) that contains a commit
+#   api.sh advisories               private security advisories still in triage or draft: the first line is
+#                                   "advisories=<n>" or "advisories=unknown" (no access, offline), then one
+#                                   "<ghsa> <state> <severity> age=<days>d reporter=<login> fork=<owner/name|none>"
+#                                   line each. No title or description: they stay in the advisory.
 set -euo pipefail
 # Git for Windows' bash rewrites arguments that look like paths ("ref:dir/file") unless told not to.
 export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
@@ -62,8 +66,29 @@ released-in)
 		awk '{ v = $0; sub(/^[^0-9]*/, "", v); split(v, n, "."); printf "%09d%09d%09d\t%s\n", n[1], n[2], n[3], $0 }' |
 		sort | head -n 1 | cut -f 2
 	;;
+advisories)
+	# Private reports never appear in the issue or pull request lists, so a release can go out
+	# without one: this is how a run and a release see them. Unknown is never the same as none.
+	if [ "${STEWARD_OFFLINE:-0}" = 1 ]; then
+		echo "advisories=unknown"
+		exit 0
+	fi
+	printf '%s' "$repo" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' || fail "'$repo' is not a repository"
+	if ! found=$(gh api --paginate "repos/$repo/security-advisories" --jq '.[]
+		| select(.state == "triage" or .state == "draft")
+		| "\(.ghsa_id) \(.state) \(.severity // "unknown") age=\(((now - (.created_at | fromdateiso8601)) / 86400) | floor)d reporter=\(.author.login // "unknown") fork=\(.private_fork.full_name // "none")"' 2>/dev/null); then
+		echo "advisories=unknown"
+		exit 0
+	fi
+	found=$(printf '%s' "$found" | tr -d '\r')
+	if [ -z "$found" ]; then
+		echo "advisories=0"
+	else
+		printf 'advisories=%s\n%s\n' "$(printf '%s\n' "$found" | wc -l | tr -d ' ')" "$found"
+	fi
+	;;
 *)
-	echo "usage: api.sh timeline <n> | comments <n> | permission <login> | pr-commits <n> | required-checks <branch> | released-in <sha>" >&2
+	echo "usage: api.sh timeline <n> | comments <n> | permission <login> | pr-commits <n> | required-checks <branch> | released-in <sha> | advisories" >&2
 	exit 2
 	;;
 esac

@@ -1,6 +1,6 @@
 # Rust Stdio Server
 
-**Version:** 1.7.0
+**Version:** 1.8.0
 **Status:** Stable
 **Layer:** implementation
 **Implements:** l1-mcp-server.md
@@ -23,7 +23,7 @@ Records how the concept's guarantees map onto this crate so a change to the sess
 ## 2. Constraints & Assumptions
 
 - Rust edition 2024, minimum toolchain 1.89; async runtime Tokio (multi-threaded).
-- Command-line parsing with `clap` (flags with `env` fallbacks); `.env` loading with `dotenvy`; diagnostics with `tracing` written to standard error, filter `godot_mcp=info,warn` unless `RUST_LOG` overrides it; colour codes are written only when standard error is a terminal, so a client that stores the log gets plain text.
+- Command-line parsing with `clap` (flags with `env` fallbacks); `.env` loading with `dotenvy` (`select_dotenv_entries`, `load_dotenv_file`); diagnostics with `tracing` written to standard error, filter `godot_mcp=info,warn` unless `RUST_LOG` overrides it; colour codes are written only when standard error is a terminal, so a client that stores the log gets plain text.
 - Observed conventions: `unwrap()` / `expect()` appear only in tests; mutexes are locked through a helper that recovers from poisoning; no lock is held across an `await` on the editor.
 
 ## 4. Invariant Compliance
@@ -36,7 +36,7 @@ Records how the concept's guarantees map onto this crate so a change to the sess
 | MCP-4 Cancellation | In-flight tasks are registered in a map keyed by the JSON text of the request id (registration happens under the lock before the task can finish); `notifications/cancelled` removes the entry and aborts the task, so no response is sent. |
 | MCP-5 Error contract | `parse_message` maps input to parse error (-32700), invalid request (-32600), method not found (-32601) and invalid params (-32602); tool failures are `ToolResult::error(message, hints)` with an "Actionable recovery suggestions" list and `isError: true`; a failure with a known code also sets `structuredContent.error` (`code`, `message`, and the game's `data`) through `ToolResult` in `protocol.rs`. |
 | MCP-6 Version negotiation | `SUPPORTED_PROTOCOL_VERSIONS` (newest first); the requested version is echoed when present in the list, else the first entry. |
-| MCP-7 Forgiving configuration | Path flags use an infallible parser (empty means unset), and so does the port parser : with `--debug-port` and `GODOT_DEBUG_PORT` unset or empty, `Config::resolve_bridge_port` derives the port from the project `find_project` finds from the working directory (`bridge_port.rs`, BR-13), and uses `LEGACY_DEBUG_PORT` (9333) only when it finds none; the origin of the port (option, variable, project path, default) is kept for the bridge's unavailable message; `.env` parse errors are logged as a warning with the single-quote hint and otherwise ignored; the removed `--mcp-url` flag is rejected while a stale `GODOT_MCP_URL` variable is ignored. `GODOT_MCP_FEEDBACK` accepts `off`, `draft` and `full` in any case, and an unknown value logs a warning and selects `draft` (FB-10); `GODOT_MCP_GH_PATH` is parsed like the other path settings. |
+| MCP-7 Forgiving configuration | Path flags use an infallible parser (empty means unset), and so does the port parser : with `--debug-port` and `GODOT_DEBUG_PORT` unset or empty, `Config::resolve_bridge_port` derives the port from the project `find_project` finds from the working directory (`bridge_port.rs`, BR-13), and uses `LEGACY_DEBUG_PORT` (9333) only when it finds none; the origin of the port (option, variable, project path, default) is kept for the bridge's unavailable message; the person's settings file (`user_settings_path`: `%APPDATA%\godot-mcp\.env`, `~/Library/Application Support/godot-mcp/.env`, `$XDG_CONFIG_HOME/godot-mcp/.env` or `~/.config/godot-mcp/.env`) may set every variable the server reads (`DOTENV_KEYS`, which a unit test checks against every `clap` `env` setting) and the working directory's `.env` only `GODOT_DEBUG_PORT`, `GODOT_MCP_FEEDBACK` and `GODOT_MCP_LSP_PORT`, no parent directory is searched, the order is the environment, then the person's file, then the project's file, the first entry of a repeated key wins, and every key a file may not set is named in a warning on standard error with the file to use instead (an empty placeholder is not named); a file that cannot be parsed applies none of its entries and the warning carries the single-quote hint; the removed `--mcp-url` flag is rejected while a stale `GODOT_MCP_URL` variable is ignored. `GODOT_MCP_FEEDBACK` accepts `off`, `draft` and `full` in any case, and an unknown value logs a warning and selects `draft` (FB-10); `GODOT_MCP_GH_PATH` is parsed like the other path settings. |
 | MCP-8 No crash paths | All fallible operations return `McpError`; `util::lock` recovers poisoned mutexes; serialization failures of a tool result become an internal-error tool result. |
 | MCP-9 Graceful shutdown | On stdin EOF the loop awaits every remaining task, then drops the writer channel and waits for the writer to flush. |
 
@@ -119,3 +119,4 @@ src/
 | 1.5.1 | 2026-11-19 | Agent (magic.spec) | Minimum toolchain 1.89 after the uuid update. No requirement changed. |
 | 1.6.0 | 2026-11-19 | Agent (magic.spec) | [MODIFIED] `config.rs` also reads the folder for Movie Maker recordings (`--movie-dir`, `GODOT_MCP_MOVIE_DIR`). Source: pull request 160. Stable → RFC → Stable after Post-Update Review. |
 | 1.7.0 | 2026-11-27 | Agent (magic.spec) | [MODIFIED] MCP-5: `structuredContent.error`. Source: pull request 190. Stable → RFC → Stable after Post-Update Review. |
+| 1.8.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] MCP-7 and the entry point: where settings may come from, which variables each file may set, the order, and the warning for a refused key. Source: pull request 208. Stable → RFC → Stable after Post-Update Review. |

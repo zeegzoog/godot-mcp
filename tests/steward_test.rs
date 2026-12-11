@@ -793,6 +793,38 @@ fn delete_branch_refuses_what_is_not_a_finished_branch_before_asking_github() {
 }
 
 #[test]
+fn merging_a_contributor_change_is_allowed_by_default_and_a_profile_may_ask_for_approval() {
+    let Some(bash) = bash() else {
+        eprintln!("skipped: no bash found (Git for Windows' bash on Windows)");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("temp dir");
+    let missing = dir.path().join("no-profile.yml");
+    let (ok, value) = run_script(
+        &bash,
+        "profile.sh",
+        &["get", "autonomy.merge_external"],
+        &[("STEWARD_PROFILE", missing.to_str().expect("utf-8 path"))],
+    );
+    assert!(ok, "profile.sh failed:\n{value}");
+    assert_eq!(
+        value.trim(),
+        "allowed",
+        "SKILL.md allows merging a contributor's change unless the profile says approval"
+    );
+    let strict = dir.path().join("strict.yml");
+    std::fs::write(&strict, "autonomy:\n  merge_external: approval\n").expect("write profile");
+    let (ok, value) = run_script(
+        &bash,
+        "profile.sh",
+        &["get", "autonomy.merge_external"],
+        &[("STEWARD_PROFILE", strict.to_str().expect("utf-8 path"))],
+    );
+    assert!(ok, "profile.sh failed:\n{value}");
+    assert_eq!(value.trim(), "approval");
+}
+
+#[test]
 fn deleting_a_finished_branch_is_allowed_by_default() {
     let Some(bash) = bash() else {
         eprintln!("skipped: no bash found (Git for Windows' bash on Windows)");

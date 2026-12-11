@@ -1,6 +1,6 @@
 # Repo Steward Skill (GitHub)
 
-**Version:** 1.4.0
+**Version:** 1.5.0
 **Status:** Stable
 **Layer:** implementation
 **Implements:** l1-repository-stewardship.md
@@ -122,7 +122,7 @@ Arguments, given in words or as flags: scope `all` (default) · `issues` · `prs
 | `autonomy.run_approval` | `allowed` | Starting a contributor's checks outside `review.sensitive_paths` |
 | `autonomy.merge_own` | `allowed` | |
 | `autonomy.merge_bots` | `allowed` | |
-| `autonomy.merge_external` | `approval` | The only raisable class: `approval` or `allowed` |
+| `autonomy.merge_external` | `allowed` | Merging or declining a contributor's pull request; `approval` makes the steward recommend and wait for a maintainer. Like every autonomy key it may only be made stricter |
 | `timing.needs_info_reminder_days` / `timing.needs_info_close_days` | 14 / 7 | Days to the reminder, then to the close |
 | `limits.max_actions` | 20 | Outward actions per run |
 | `limits.dispute_rounds` | 2 | Exchanges of disagreement before hand-over |
@@ -278,3 +278,4 @@ Manual steps printed by setup (generic):
 | 1.2.1 | 2026-11-05 | Agent (magic.spec) | Removed the `[ADDED]` and `[MODIFIED]` markers from the body: the history rows carry what changed. No requirement changed. |
 | 1.3.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] The `api.sh advisories` read, run step 10 and the ST-5 row: private security reports are listed for the maintainers and never acted on. Source: pull request 233. Stable → RFC → Stable after Post-Update Review. |
 | 1.4.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] The ST-10 row: the merge guard of `act.sh` by the author's permission and by locked and protected paths. Source: pull request 235. Stable → RFC → Stable after Post-Update Review. |
+| 1.5.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] The default of `autonomy.merge_external` is `allowed` (it was `approval`); `profile.sh` and the profile template follow. Source: the steward's autonomy defaults. Stable → RFC → Stable after Post-Update Review. |

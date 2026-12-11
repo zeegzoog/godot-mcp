@@ -32,13 +32,13 @@ merge:
   # method: squash
 
 autonomy:
-  # Values: allowed or approval; approval makes the steward ask a maintainer first, and a value may only be made stricter than its default.
+  # Values: allowed or approval. Only merge_external may be raised to allowed.
   # messages: allowed
   # close_routine: allowed
   # run_approval: allowed
   # merge_own: allowed
   # merge_bots: allowed
-  # merge_external: allowed
+  # merge_external: approval
   # delete_merged_branches: allowed
 
 timing:

@@ -1,6 +1,6 @@
 # Repo Steward for godot-mcp
 
-**Version:** 1.1.3
+**Version:** 1.1.4
 **Status:** Stable
 **Layer:** implementation
 **Implements:** l1-repository-stewardship.md
@@ -51,7 +51,7 @@ The skill is generic by design; this repository has facts it must be told: one c
 | ST-7 Changes made the project's way | `planning.ecosystem` stays `auto`; detection finds the `magic-spec` adapter (planning directory committed, engine installed locally), so an accepted item goes to `/magic.spec` as raw input with its link, and `/magic.task` and `/magic.run` follow; its planning path is also what readiness ignores. Planning commits are separate from product commits. With the planning files removed from the repository the profile stays valid and the steward falls back to plan messages. Fix branch from `master`; the verification of `CONTRIBUTING.md` § Verification, including the editor tests with the Godot build of `.github/godot-version` whenever `addons/godot_mcp/` changes (CI runs the older supported versions). Routing: §5.5. |
 | ST-8 Independent review before merge | Skill default; the reviewer also checks the completion checklist of `AGENTS.md`. Checks green means every job of `ci.yml` (three Rust jobs, the Godot job and one job per older supported Godot version) finished successfully on the head commit. |
 | ST-9 Change requests decided on their merits | Review checklist adds: the target is `master` and the change works on every supported Godot version (`CONTRIBUTING.md` § Branch and Godot Versions); no change to version strings or `CHANGELOG.md` sections; no reference to `.design/`, task ids or specification names in product files; a pull request that adds tools maps to the roadmap concepts it implements, and while those concepts are parked on undecided questions, accepting it is a maintainer decision. A pull request that targets a retired `godot-v*` branch is retargeted to `master` or its author is asked to do it. |
-| ST-10 Autonomy by action class | `.github/steward.yml` sets `merge_external: allowed` explicitly (the skill default since it was changed from `approval`); the other classes keep the skill defaults (§5.2). Locked paths here are `.agents/`, `.github/` (except `ci.yml`), `.claude/`, `.cargo/` and `build.rs`: the steward merges a change of them only when the author is a maintainer. The maintainer of record approves in an attended run or with `/steward approve` on the item. |
+| ST-10 Autonomy by action class | `.github/steward.yml` raises `merge_external` to `allowed` (the skill default is `approval`); the other classes keep the skill defaults (§5.2). Locked paths here are `.agents/`, `.github/` (except `ci.yml`), `.claude/`, `.cargo/` and `build.rs`: the steward merges a change of them only when the author is a maintainer. The maintainer of record approves in an attended run or with `/steward approve` on the item. |
 | ST-11 Disclosed, brief, businesslike voice | Language English, the language `CONTRIBUTING.md` prescribes for code, commit messages and documentation. |
 | ST-12 Closure states the outcome | A fix merged to `master` closes its issue as completed through its closing keyword; the fixed message says it ships in the next release, which serves every supported Godot version. No fix is made on a retired `godot-v*` branch. The released message names the release `vX.Y.Z`. |
 | ST-13 Conversation answered, disputes handed over | Skill defaults. |
@@ -242,3 +242,4 @@ The branch protection for the retired `godot-v*` branches stays as [l2-release-b
 | 1.1.1 | 2026-12-11 | Agent (magic.spec) | ST-17 row: the release skill's advisory steps. No new requirement. Source: pull request 233. Stable → RFC → Stable after Post-Update Review. |
 | 1.1.2 | 2026-12-11 | Agent (magic.spec) | ST-10 row: the profile's `merge_external: allowed` and the locked paths of this repository. Source: pull request 235. Stable → RFC → Stable after Post-Update Review. |
 | 1.1.3 | 2026-12-11 | Agent (magic.spec) | ST-10 row: the explicit `merge_external` matches the skill default. No new requirement. Source: the steward's autonomy defaults. Stable → RFC → Stable after Post-Update Review. |
+| 1.1.4 | 2026-12-11 | Agent (magic.spec) | ST-10 row: the project raises `merge_external` over the skill default. No new requirement. Source: the steward's autonomy defaults. Stable → RFC → Stable after Post-Update Review. |

@@ -793,7 +793,7 @@ fn delete_branch_refuses_what_is_not_a_finished_branch_before_asking_github() {
 }
 
 #[test]
-fn merging_a_contributor_change_is_allowed_by_default_and_a_profile_may_ask_for_approval() {
+fn merging_a_contributor_change_needs_approval_by_default_and_a_profile_may_raise_it() {
     let Some(bash) = bash() else {
         eprintln!("skipped: no bash found (Git for Windows' bash on Windows)");
         return;
@@ -809,19 +809,19 @@ fn merging_a_contributor_change_is_allowed_by_default_and_a_profile_may_ask_for_
     assert!(ok, "profile.sh failed:\n{value}");
     assert_eq!(
         value.trim(),
-        "allowed",
-        "SKILL.md allows merging a contributor's change unless the profile says approval"
+        "approval",
+        "SKILL.md asks for a maintainer's approval unless the profile raises the class"
     );
-    let strict = dir.path().join("strict.yml");
-    std::fs::write(&strict, "autonomy:\n  merge_external: approval\n").expect("write profile");
+    let raised = dir.path().join("raised.yml");
+    std::fs::write(&raised, "autonomy:\n  merge_external: allowed\n").expect("write profile");
     let (ok, value) = run_script(
         &bash,
         "profile.sh",
         &["get", "autonomy.merge_external"],
-        &[("STEWARD_PROFILE", strict.to_str().expect("utf-8 path"))],
+        &[("STEWARD_PROFILE", raised.to_str().expect("utf-8 path"))],
     );
     assert!(ok, "profile.sh failed:\n{value}");
-    assert_eq!(value.trim(), "approval");
+    assert_eq!(value.trim(), "allowed");
 }
 
 #[test]

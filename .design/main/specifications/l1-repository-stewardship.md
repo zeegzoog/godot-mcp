@@ -1,6 +1,6 @@
 # Issue & Pull Request Stewardship
 
-**Version:** 1.3.0
+**Version:** 1.4.0
 **Status:** Stable
 **Layer:** concept
 
@@ -33,7 +33,7 @@ An AI agent can do most of this work, but three facts shape how. Tracker content
 - The steward assists the maintainers; it does not take a decision they keep for themselves (§5.5), and a maintainer can always override it (ST-16).
 - A project may use a planning ecosystem (a specification-driven development engine, or an agent harness with plan and task conventions) or none, and may release one artifact or several release targets together (for example one build per supported engine line).
 - **Assumption (forecast):** one portable agent skill is the single source of the procedure; deterministic automation in the tracker (reminders on unanswered questions, the readiness notice) and an optional scheduled AI run limited to actions that need no person complement it. Runner-up: an event-driven AI workflow inside the tracker doing everything. Override: `/magic.spec amend l1-repository-stewardship.md "tracker automation only"`.
-- **Assumption (forecast):** a change request from anyone other than a maintainer, the steward itself or a dependency-update bot is merged or declined by the steward after its own full review and the project's checks, with edits where they help; the project has few maintainers and delegates this work, so a pull request waiting for a click is a failure of the run. Runner-up: a maintainer approves first. Override: the profile's autonomy settings (§5.5) make the class `approval`.
+- **Assumption (forecast):** a change request from anyone other than a maintainer, the steward itself or a dependency-update bot is merged or declined only after a maintainer approves; the steward does everything up to that point — review, edits, a recommendation. Runner-up: the steward merges on its own review. Override: the profile's autonomy settings (§5.5) raise the class to `allowed`, as a project with few maintainers may choose.
 - **Assumption (forecast):** an issue is closed as completed when its fix reaches the development line, and its thread is told later which release shipped the fix. Runner-up: keep the issue open until the release. Override: `/magic.spec amend l1-repository-stewardship.md "close on release"`.
 - **Assumption (forecast):** the steward writes in the tracker's language (the project's language for technical content), whatever language the reporter used. Runner-up: answer in the reporter's language. Override: the profile's language setting.
 
@@ -144,11 +144,11 @@ stateDiagram-v2
 | Merge a dependency-update bot's request with green checks and no major version jump | allowed | needs approval |
 | Merge a maintainer's own change request after its full review and green checks, whatever paths it changes | allowed | — |
 | Merge a contributor's or a dependency-update bot's change request that changes a locked path (the steward's own rules, scripts and workflows, other agent and automation folders, build scripts, and any workflow that runs with the project's secrets or publishes) | never; the steward recommends it and flags it to the maintainers | — |
-| Merge or decline a contributor's change request, also with edits | allowed | needs approval |
+| Merge or decline a contributor's change request, also with edits | needs approval | allowed (raisable) |
 | Carry a merged change to other release lines | the project's release procedure decides | — |
 | Tag or publish a release; rewrite history; delete items, comments, branches or tags; accept, publish, close or delete a security advisory or its temporary private fork; change repository settings, permissions or secrets; block or lock people | never | — |
 
-A profile may make any level stricter (the last column); no profile may raise a class above its default. A maintainer's recorded decision on an item counts as the approval for that item only.
+"Raisable" marks the only level a profile may raise; a profile may make any other level stricter (the last column). A maintainer's recorded decision on an item counts as the approval for that item only.
 
 ### 5.6 Message Kinds
 
@@ -225,3 +225,4 @@ The recommended number follows Semantic Versioning: a breaking change bumps the 
 | 1.1.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] ST-17 and the never class of §5.5: private security reports are looked at before a release and never acted on by the steward. Source: pull request 233. Stable → RFC → Stable after Post-Update Review. |
 | 1.2.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] §5.5 and ST-10: a maintainer's own change request is merged by the steward after review whatever paths it changes; a locked path stays out of reach of the steward for contributors and bots. Source: pull request 235. Stable → RFC → Stable after Post-Update Review. |
 | 1.3.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] The default of merging or declining a contributor's change request is allowed, as the steward's rules say; a profile may make it need approval. Superseded assumption recorded. Source: the steward's autonomy defaults. Stable → RFC → Stable after Post-Update Review. |
+| 1.4.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] The default of merging or declining a contributor's change request is needs approval again, and the profile may raise it to allowed (the maintainer's decision of 2026-12-11). Source: the steward's autonomy defaults. Stable → RFC → Stable after Post-Update Review. |

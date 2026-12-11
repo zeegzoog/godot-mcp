@@ -1,6 +1,6 @@
 # Issue & Pull Request Stewardship
 
-**Version:** 1.0.2
+**Version:** 1.1.0
 **Status:** Stable
 **Layer:** concept
 
@@ -57,7 +57,7 @@ Terms: the **steward** is the AI agent doing this work; a **maintainer** is a pe
 - **ST-14 Idempotent, bounded, loop-free.** A run takes its state from the tracker itself; the steward's marked messages are its memory. Running again, or after an interruption, never repeats a message or an action. The steward never replies to its own messages, nor to automation other than the bots the profile names. A run performs at most the profile's number of outward actions and stops cleanly at that limit, reporting what is left. A failed outward action is reported with its error and not repeated within the same run.
 - **ST-15 One flow board, explicit policies.** The project has one board for this work, and the steward creates it when it is missing. Its columns are Triage, Backlog, Ready, In Progress, In Review and Done; each column's entry and exit policy, the WIP limits, the classes of service and the priority rubric are written on the board. After each run every item's column matches its real state, the dates it started and finished are recorded so that lead time and cycle time can be measured, and a blocked item keeps its column and is marked blocked with the reason.
 - **ST-16 Maintainer decisions win.** The steward never reverses a maintainer's action on an item — a label that excludes the item from the steward, a close or a reopen, a decision comment, an assignment to a person. It re-reads an item immediately before acting on it and backs off when a maintainer has acted since it last read.
-- **ST-17 Readiness notice, never a release.** When the unreleased changes on the development line reach the profile's threshold (§5.8), the maintainers get one readiness notice, kept current in one place: the recommended version number and why, the user-facing changes, which release targets the release will contain and what each is verified against, the changes that concern only some targets, and the steps that start the project's release procedure. The steward never tags or publishes a release. The notice closes when the release exists.
+- **ST-17 Readiness notice, never a release.** When the unreleased changes on the development line reach the profile's threshold (§5.8), the maintainers get one readiness notice, kept current in one place: the recommended version number and why, the user-facing changes, which release targets the release will contain and what each is verified against, the changes that concern only some targets, and the steps that start the project's release procedure. The steward never tags or publishes a release. The notice closes when the release exists. Private security reports (advisories) appear in no tracker list, so an attended run and the release procedure list them as well, before a release, and put them first among what waits for the maintainers; the steward repeats no text of one in a public place, and never accepts, publishes, closes or deletes one, or deletes the temporary private fork its reporter works in (GitHub removes the fork when the advisory is published, and the fork may hold commits that are not on the development line yet).
 - **ST-18 Accountable runs.** Every run ends with a report to the person or channel that started it: the actions taken, with links; the actions queued for approval, with reasons; the items skipped, with reasons; the board's flow summary; the release readiness; and the manual steps only a maintainer can take. A run in report mode makes no outward change and shows exactly what an acting run would do.
 
 ## 5. Detailed Design
@@ -145,7 +145,7 @@ stateDiagram-v2
 | Merge a maintainer's own change request after review and green checks | needs approval; the author's own approval counts | — |
 | Merge or decline a contributor's change request, also with edits | needs approval | allowed (raisable) |
 | Carry a merged change to other release lines | the project's release procedure decides | — |
-| Tag or publish a release; rewrite history; delete items, comments, branches or tags; change repository settings, permissions or secrets; block or lock people | never | — |
+| Tag or publish a release; rewrite history; delete items, comments, branches or tags; accept, publish, close or delete a security advisory or its temporary private fork; change repository settings, permissions or secrets; block or lock people | never | — |
 
 "Raisable" marks the only levels a profile may raise. A maintainer's recorded decision on an item counts as the approval for that item only.
 
@@ -221,3 +221,4 @@ The recommended number follows Semantic Versioning: a breaking change bumps the 
 | 1.0.0 | 2026-10-20 | Agent (magic.spec) | Created from the request for a reusable skill and CI that triage, plan, fix, answer and close issues, review and merge pull requests, keep a Kanban board and announce when a release is due, using the project's planning ecosystem. Promoted to Stable after Post-Update Review. |
 | 1.0.1 | 2026-10-21 | Agent (magic.spec) | Linked the procedures specification split from the skill specification. No requirement changed. |
 | 1.0.2 | 2026-11-20 | Agent (magic.spec) | The link to the release concept describes its new subject (one build for every supported Godot version) instead of carrying between lines. No requirement changed; the concept stays portable to projects with several release targets. |
+| 1.1.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] ST-17 and the never class of §5.5: private security reports are looked at before a release and never acted on by the steward. Source: pull request 233. Stable → RFC → Stable after Post-Update Review. |

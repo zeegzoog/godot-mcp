@@ -1,6 +1,6 @@
 # Repo Steward Procedures (GitHub)
 
-**Version:** 1.1.1
+**Version:** 1.1.2
 **Status:** Stable
 **Layer:** implementation
 **Implements:** l1-repository-stewardship.md
@@ -36,7 +36,7 @@ The pull request flow, the board, the readiness rule and the unattended workflow
 | ST-7 Changes made the project's way | §5.2: the ecosystem adapter table decides how the plan and tasks are created; without an ecosystem, the plan message (kind `plan`) holds a task list kept current. `reference/changes.md` takes the branch rule, the verification commands, the commit and pull request conventions and the carrying rule from the guides. An ecosystem that is used (its artifacts are committed) but not installed in the environment (§5.2 "available") ends the pull step for the run with the reason in the report. An accepted request that changes planned behaviour is routed the same way after its merge and is tracked until it is (§5.1, planning after merge). |
 | ST-9 Change requests decided on their merits | `reference/pull-requests.md`: §5.1 procedure and the decision table of the parent §5.4; reviews posted with `gh pr review` and one of `--approve`, `--request-changes`, `--comment`; edits pushed to the contributor's branch only when `maintainerCanModify` is true, otherwise a new pull request whose commits carry `Co-authored-by:` for the author; stacking and staleness detected as in §5.1. |
 | ST-15 One flow board, explicit policies | `scripts/board.sh ensure` (§5.3): creates the project if no project with `board.title` exists for the owner, links it to the repository, creates the fields and views, writes the policies README, and prints the ids the run needs. Each run adds missing items, sets Status from the item's real state, sets `Started` when Status becomes In Progress and `Finished` when it becomes Done, and writes the block reason to `Blocked`. |
-| ST-17 Readiness notice, never a release | `scripts/readiness.sh` (§5.4) computes the state and the notice text; with `--publish` it creates, updates or closes the one open issue labelled `release-readiness`. The skill contains no `git tag`, `git push --tags` or `gh release` command. |
+| ST-17 Readiness notice, never a release | `scripts/readiness.sh` (§5.4) computes the state and the notice text; with `--publish` it creates, updates or closes the one open issue labelled `release-readiness`. The skill contains no `git tag`, `git push --tags` or `gh release` command. The same attended run reads the repository's private security reports with `api.sh advisories` (see the skill specification, ST-5), because the readiness notice cannot see them; an unattended run never reads them. |
 
 The other invariants (ST-1 to ST-6, ST-8, ST-10 to ST-14, ST-16, ST-18) are realized in [l2-repo-steward-skill.md](l2-repo-steward-skill.md) §4.
 
@@ -189,3 +189,4 @@ Every template sets `concurrency: {group: repo-steward-<name>, cancel-in-progres
 | 1.0.0 | 2026-10-21 | Agent (magic.spec) | Split from l2-repo-steward-skill.md 1.0.5 when that specification passed the 300-line bloat limit: the pull request procedure, planning adapters, board, readiness and workflow templates (its former §5.7 to §5.11) with the invariant rows ST-7, ST-9, ST-15 and ST-17 and the GitHub facts they rest on. No requirement changed. |
 | 1.1.0 | 2026-11-02 | Agent (magic.spec) | [ADDED] §5.1 planning after merge: an accepted request that changes planned behaviour carries the label `status: planning-owed` until the ecosystem's update is committed, and a run with the ecosystem settles the labelled requests first; [MODIFIED] the ST-7 row. Source: ventilation of godot-mcp on 2026-11-02 found seven merged requests that added tools or modules without the after-merge planning step the review checklist already asked for, and nothing had kept that step in view. Stable → RFC → Stable after Post-Update Review. |
 | 1.1.1 | 2026-11-05 | Agent (magic.spec) | Removed the `[ADDED]` and `[MODIFIED]` markers from the body: the history rows carry what changed. No requirement changed. |
+| 1.1.2 | 2026-12-11 | Agent (magic.spec) | ST-17 row: advisories are read next to the readiness notice in an attended run. No new requirement. Source: pull request 233. Stable → RFC → Stable after Post-Update Review. |

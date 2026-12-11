@@ -1,6 +1,6 @@
 # Repo Steward for godot-mcp
 
-**Version:** 1.1.0
+**Version:** 1.1.1
 **Status:** Stable
 **Layer:** implementation
 **Implements:** l1-repository-stewardship.md
@@ -58,7 +58,7 @@ The skill is generic by design; this repository has facts it must be told: one c
 | ST-14 Idempotent, bounded, loop-free | Skill defaults; allowed bots: `dependabot[bot]` (configured in `.github/dependabot.yml`: weekly updates of the workflow actions and the Cargo dependencies, a release 14 days old before it is proposed). |
 | ST-15 One flow board, explicit policies | Board "godot-mcp issues and pull requests" owned by `zeegzoog`, public, linked to the repository; extra text field `Lines` (the Godot versions an item affects, for example `4.5 4.6`; empty means all of them; the field kept its name from the time of the release lines). |
 | ST-16 Maintainer decisions win | Skill defaults. |
-| ST-17 Readiness notice, never a release | §5.6. The notice points to the release skill, procedure B; DS-7 keeps every tag behind a person's approval. |
+| ST-17 Readiness notice, never a release | §5.6. The notice points to the release skill, procedure B; DS-7 keeps every tag behind a person's approval. The release skill (procedure B) also reads the private security reports before the approval and closes them out after the release (DS-7). |
 | ST-18 Accountable runs | Skill defaults; the first run after installation is a report run (§6). |
 
 ## 5. Detailed Design
@@ -239,3 +239,4 @@ The branch protection for the retired `godot-v*` branches stays as [l2-release-b
 | 1.0.2 | 2026-10-20 | Agent (magic.run) | [ADDED] Seven tests for the hardened agent workflow, the message checks, the board queue and the script arguments. |
 | 1.0.3 | 2026-11-05 | Agent (magic.spec) | The profile, the priorities file, the three workflows, the issue forms, the pull request template and the dependency configuration are in Canonical References. ST-14 no longer says that no dependency bot is configured: `.github/dependabot.yml` configures one. |
 | 1.1.0 | 2026-11-20 | Agent (magic.spec) | Modified for one build serving every supported Godot version: profile values (`release.procedure` is procedure B, `release.skip_subjects` is `chore(release)`, no targets file, tag pattern or build file), routing without carrying, a readiness notice without a per-target section, the board field `Lines` holding Godot versions, review and closure wording (target `master`, no fix on a retired branch), the required checks include the `godot-versions` jobs, a test row for `release-set.sh`, canonical references. Known drift left to the product files: `.github/steward-priorities.md` and `.github/PULL_REQUEST_TEMPLATE.md` still say "Godot line". Stable → RFC by the parent's amendment (C12) → Stable after Post-Update Review. |
+| 1.1.1 | 2026-12-11 | Agent (magic.spec) | ST-17 row: the release skill's advisory steps. No new requirement. Source: pull request 233. Stable → RFC → Stable after Post-Update Review. |

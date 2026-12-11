@@ -43,6 +43,14 @@ Read this first; every procedure below uses these terms.
 
    Also confirm that `SECURITY.md` and `CONTRIBUTING.md` are still true: the supported Godot versions, the reporting link, the checks.
 
+   **Private security reports.** They are in neither the issue list nor the pull request list, and a reporter can leave fixes in the advisory's temporary private fork, so look at them before every release:
+
+   ```bash
+   bash .agents/skills/repo-steward/scripts/api.sh advisories   # advisories=<n> or unknown, then one line per advisory in triage or draft
+   ```
+
+   Open the advisories it lists (`https://github.com/zeegzoog/godot-mcp/security/advisories/<ghsa>`) and settle each with the user before the release commit: a fix not on `master` is landed first (read the reporter's branch in the advisory's fork, test it, merge it through a pull request); one already on `master` goes under "Security" in the changelog; an invalid one is the user's to close. `advisories=unknown` is not "none": ask the user to read the Security tab. Never delete a temporary fork by hand: it holds the reporter's private pull requests and GitHub removes it when the advisory is published.
+
 2. **Check what the release holds.** The product commits since the previous release tag are the content of the release notes:
 
    ```bash
@@ -75,7 +83,7 @@ Read this first; every procedure below uses these terms.
    git commit -m "chore(release): godot-mcp X.Y.Z"
    ```
 
-5. **Approval.** A person approves every tag before it is pushed. When the user asked for the release in this conversation, that is the approval: show them the version, the release commit and the commands of step 6 in the final answer, and go on. When a schedule or another agent started the release, stop here and ask.
+5. **Approval.** A person approves every tag before it is pushed. When the user asked for the release in this conversation, that is the approval: show them the version, the release commit, the open security advisories and how each is settled, and the commands of step 6 in the final answer, and go on. When a schedule or another agent started the release, stop here and ask.
 
 6. **Push the branch, then the tag**:
 
@@ -103,6 +111,8 @@ Read this first; every procedure below uses these terms.
 8. **Move master to the next development version.** Right after the tag is pushed, one more commit: set `Cargo.toml` and `addons/godot_mcp/plugin.cfg` to the next patch with `-dev` (`0.16.1-dev` after releasing 0.16.0), run `cargo build` and `cargo test --test version_sync_test`, and commit it as `chore(release): move master to the next development version` (0.16.1-dev). If the commits that follow include a `feat`, the next release takes a minor number and `master` says so only when the readiness script's `version=` is higher than the `-dev` core: change it then, in a commit of its own.
 
    Without this `master` keeps reporting the version of the release it already made.
+
+9. **Close out the security advisories.** For each advisory this release fixes, tell the user it is ready to accept and publish: patched version `X.Y.Z`, the reporter credited. The user publishes it (an agent never does); publishing also removes its temporary private fork. Check with `api.sh advisories` that nothing is left in triage or draft, or say what is.
 
 Never force-push, delete a tag or delete a release. A broken release is fixed forward with the next number.
 

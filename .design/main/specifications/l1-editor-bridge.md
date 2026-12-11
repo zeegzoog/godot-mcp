@@ -1,6 +1,6 @@
 # Live Editor Bridge
 
-**Version:** 1.3.0
+**Version:** 1.4.0
 **Status:** Stable
 **Layer:** concept
 
@@ -32,7 +32,7 @@ The editor is a live, stateful environment shared with a human. Anything an AI a
 ## 3. Core Invariants
 
 - **BR-1 Loopback only.** The editor side listens on the loopback interface exclusively; no configuration exposes it to other hosts.
-- **BR-2 Shared secret on every command.** Each command carries a secret that the editor generates per session and port and publishes in a per-user location readable only by its owner. An explicit override value, set identically for both processes, replaces the published secret. A missing or wrong secret yields an explicit "unauthorized" error naming the recovery steps; no code path skips the check.
+- **BR-2 Shared secret on every command.** Each command carries a secret that the editor generates per session and port and publishes in a per-user location readable only by its owner. An explicit override value, set identically for both processes, replaces the published secret. A missing or wrong secret yields an explicit "unauthorized" error naming the recovery steps; no code path skips the check. A connection is trusted only after its first command carried the secret: events (a running game's replies and output, its start and stop) go to trusted connections only, a connection that sends a wrong secret, or none within a few seconds, is closed, and the number of connections is bounded without dropping a client that has just connected to make room for another. The secret is compared in constant time, and the folder that holds the published secret is restricted to its owner before the secret is written, so neither a web page open in the browser nor another local program can drive the editor or read the running game's data.
 - **BR-3 Exactly one reply per command.** Every command — including malformed JSON, wrongly typed parameters, unknown command types, and replies too large to send — receives one reply, success or error. Parameters are validated before a handler runs so a type mismatch can never abort the handler without a reply.
 - **BR-4 Correlated, multiplexed commands.** Each command carries a unique id; replies are matched by id, so many commands can be in flight on one connection and a late reply can never be delivered to the wrong caller.
 - **BR-5 Undoable mutations.** Every editor mutation (add, remove, set properties) is recorded as a single action in the editor's undo history, and undo restores the previous state exactly — including node order and ownership of the removed subtree. The same holds for script and shader edits and InputMap changes. File operations — saving, reimporting, deleting, moving — are not undo actions; a deletion moves the files to the system trash unless the caller declines (CA-17 of [l1-content-authoring.md](l1-content-authoring.md)).
@@ -85,7 +85,7 @@ The editor is a live, stateful environment shared with a human. Anything an AI a
 | `delete_files` | disk, editor file system | Project files with their companions, as the FileSystem dock deletes them |
 | `move_files_check`, `move_files_apply` | no / disk, editor file system | The editor's part of a move: refuse unsaved tabs, then follow the new paths (CA-20) |
 | `import_params` | disk, editor file system | A file's import parameters or importer, then a reimport |
-| `game_send`, `game_status` | running game | Relay to a game started by Play, and the games it relays to |
+| `game_send`, `game_status`, `game_errors` | running game | Relay to a game started by Play, the games it relays to, and the list the debugger's Errors tab kept for it (RO-13) |
 | `close_editor` | process | Quits the editor after the reply; refused while scenes or scripts are unsaved unless discarded |
 
 ### 5.3 Connection Lifecycle
@@ -144,3 +144,4 @@ graph LR
 | 1.2.0 | 2026-11-02 | Agent (magic.spec) | [MODIFIED] `get_project_info` also answers the addon version the editor loaded, so the server can tell an addon replaced on disk from the one that runs (the update tool is in the tool catalog, TL-14). Source: pull request 102. Stable → RFC → Stable after Post-Update Review. |
 | 1.2.1 | 2026-11-05 | Agent (magic.spec) | Removed the `[ADDED]` and `[MODIFIED]` markers from the body: the history rows carry what changed. No requirement changed. |
 | 1.3.0 | 2026-11-27 | Agent (magic.spec) | [ADDED] BR-14 (a versioned channel that refuses unknown parameters), BR-15 (bounded and readable replies), the `code` of an error reply and the move commands. [MODIFIED] `get_version`, `get_project_info` and the setting row. Source: pull requests 149, 152, 156, 157, 181, 182, 189 and 190. Stable → RFC → Stable after Post-Update Review. |
+| 1.4.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] BR-2: a connection is trusted after its first command carried the secret, only trusted connections get events, a wrong or silent connection is closed, the number of connections is bounded without pushing a new client out, the comparison takes constant time and the secret's folder is private before the secret is written. [MODIFIED] The relay row names `game_errors`. Source: pull requests 208 and 210. Stable → RFC → Stable after Post-Update Review. |

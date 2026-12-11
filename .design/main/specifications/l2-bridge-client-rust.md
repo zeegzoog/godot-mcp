@@ -1,6 +1,6 @@
 # Bridge Client (Rust)
 
-**Version:** 1.2.0
+**Version:** 1.2.1
 **Status:** Stable
 **Layer:** implementation
 **Implements:** l1-editor-bridge.md
@@ -33,7 +33,7 @@ Captures the timing constants and the connection state machine, which are easy t
 | L1 Invariant | Implementation |
 | --- | --- |
 | BR-1 Loopback only | The client only ever dials `127.0.0.1`; the listening side is enforced by the addon. |
-| BR-2 Shared secret | Every `BridgeCommand` carries `token` from `read_token(port)`; the editor's "Unauthorized" reply surfaces as an editor-reported error and gets token-specific hints in the tool layer. |
+| BR-2 Shared secret | Every `BridgeCommand` carries `token` from `read_token(port)`; the editor's "Unauthorized" reply surfaces as an editor-reported error and gets token-specific hints in the tool layer. The editor trusts a connection only after a command carried the secret and closes one that does not, so the client's first message is a real command, and a closed connection is followed by a new one with the secret read again. |
 | BR-3 Exactly one reply | A `oneshot` reply slot per command; a guard removes the slot when the caller stops waiting (timeout or cancellation); on connection loss every pending slot receives a connection error (closed, or the read error that ended the connection). |
 | BR-4 Correlated commands | `commandId` is a UUID v4; a reader task delivers each reply to the slot with the same id and ignores unknown ids and logs malformed frames (one that still names its `commandId` fails that command, BR-15). |
 | BR-5 Undoable mutations | Enforced editor-side; the client sends mutations as ordinary commands. |
@@ -91,3 +91,4 @@ graph LR
 | 1.1.0 | 2026-11-02 | Agent (magic.spec) | Reality sync after ventilation. [ADDED] The derived port and its shared cases (BR-13, pull request 75), the port given to a launched editor, the BR-12 row; [MODIFIED] the unavailable message. Stable → RFC → Stable after Post-Update Review. |
 | 1.1.1 | 2026-11-05 | Agent (magic.spec) | Removed the `[ADDED]` and `[MODIFIED]` markers from the body: the history rows carry what changed. No requirement changed. |
 | 1.2.0 | 2026-11-27 | Agent (magic.spec) | [ADDED] The BR-14 and BR-15 rows. [MODIFIED] Coded editor errors and the read-error report. Source: pull requests 156, 181, 182, 186, 189 and 190. Stable → RFC → Stable after Post-Update Review. |
+| 1.2.1 | 2026-12-11 | Agent (magic.spec) | Clarified BR-2: the editor closes a connection that does not prove the secret. Source: pull request 208. Stable → RFC → Stable after Post-Update Review. |

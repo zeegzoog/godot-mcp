@@ -1,4 +1,8 @@
 /.github/     @teratron
+# No owner: the pinned actions of the workflows are moved by Dependabot, and the branch
+# ruleset requires an owner's review for any file with an owner. The steward merges such a
+# pull request only when it moves `uses:` pins within one major version (act.sh pins-only).
+/.github/workflows/
 /.agents/     @teratron
 /.claude/     @teratron
 /.codex/      @teratron

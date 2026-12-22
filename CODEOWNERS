@@ -1,8 +1,8 @@
 /.github/     @teratron
-# No owner: the pinned actions of the workflows are moved by Dependabot, and the branch
-# ruleset requires an owner's review for any file with an owner. The steward merges such a
-# pull request only when it moves `uses:` pins within one major version (act.sh pins-only).
-/.github/workflows/
+# No owner: CI runs with a read-only token, and contributors add checks to it. The branch ruleset
+# asks for an owner's review of any file with an owner. Every other workflow, a new one included,
+# keeps the owner of /.github/: those publish releases, write to the repository or read secrets.
+/.github/workflows/ci.yml
 /.agents/     @teratron
 /.claude/     @teratron
 /.codex/      @teratron

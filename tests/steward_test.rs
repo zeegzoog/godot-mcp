@@ -845,6 +845,38 @@ fn deleting_a_finished_branch_is_allowed_by_default() {
 }
 
 #[test]
+fn every_workflow_but_ci_needs_its_owner_s_review() {
+    let codeowners = read("CODEOWNERS");
+    let rules: Vec<(&str, bool)> = codeowners
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let path = words.next()?;
+            Some((
+                path,
+                words.next().is_some_and(|owner| owner.starts_with('@')),
+            ))
+        })
+        .collect();
+    // The last matching line wins, so the exception must be the only other line for .github.
+    let github: Vec<(&str, bool)> = rules
+        .into_iter()
+        .filter(|(path, _)| path.contains(".github") || path.contains('*') || *path == "/")
+        .collect();
+    assert_eq!(
+        github,
+        [("/.github/", true), ("/.github/workflows/ci.yml", false)]
+    );
+    let ci = read(".github/workflows/ci.yml");
+    assert!(
+        !ci.contains(": write") && !ci.contains("write-all") && !ci.contains("secrets."),
+        "a workflow without an owner must not write or read secrets"
+    );
+}
+
+#[test]
 fn the_steward_never_merges_a_contributor_change_to_a_protected_path() {
     let Some(bash) = bash() else {
         eprintln!("skipped: no bash found (Git for Windows' bash on Windows)");

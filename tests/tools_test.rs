@@ -10032,6 +10032,44 @@ async fn a_missing_recordings_folder_is_recognized_in_any_spelling() {
     }
 }
 
+/// The folder a refusal names can be used as it is written, also when the setting climbs with
+/// `..`, which a requested path may not contain.
+#[tokio::test]
+async fn the_recordings_folder_a_refusal_names_can_be_recorded_into() {
+    let project = project_dir();
+    let parent = tempfile::tempdir().expect("parent");
+    let game = parent.path().join("game");
+    std::fs::create_dir(&game).expect("game folder");
+    let (godot, record) = recording_godot(project.path());
+    let tools = Arc::new(
+        ToolManager::new(BridgeClient::new(free_port()), CliRunner::new(godot))
+            .with_working_dir(project.path().to_path_buf())
+            .with_movie_dir(Some(game.join("..").join("movies"))),
+    );
+    let movie = |path: std::path::PathBuf| json!({"mode": "process", "movie": {"path": path}});
+    let refused = Arc::clone(&tools)
+        .call_tool("godot_run_project", movie(game.join("x.avi")))
+        .await;
+    assert!(refused.is_error, "{}", text(&refused));
+    let message = text(&refused);
+    let named = message
+        .split("this server allows, ")
+        .nth(1)
+        .and_then(|rest| rest.lines().next())
+        .expect("the refusal names the folder")
+        .trim();
+
+    let result = Arc::clone(&tools)
+        .call_tool(
+            "godot_run_project",
+            movie(Path::new(named).join("take1.avi")),
+        )
+        .await;
+    assert!(!result.is_error, "{named}: {}", text(&result));
+    assert!(parent.path().join("movies").is_dir());
+    wait_for_file(&record).await;
+}
+
 #[tokio::test]
 async fn an_earlier_recording_is_replaced_only_when_asked() {
     let project = project_dir();

@@ -974,6 +974,7 @@ async fn a_relative_recordings_folder_starts_at_the_server_s_working_directory()
         .await;
     assert!(is_tool_error(&refused), "{refused}");
     assert!(!workdir.join("movies").exists());
+    assert!(!workdir.join("elsewhere").exists());
 
     let started = session
         .call_tool(

@@ -44,7 +44,8 @@ pub struct Config {
     pub gh_path: Option<PathBuf>,
 
     /// A folder outside the project that Movie Maker recordings (`godot_run_project` `movie`) may
-    /// be written to. Without it, recordings stay inside the project
+    /// be written to. A relative path starts at the folder the server was started in.
+    /// Without it, recordings stay inside the project
     #[arg(long = "movie-dir", env = "GODOT_MCP_MOVIE_DIR", value_parser = parse_path)]
     pub movie_dir: Option<PathBuf>,
 

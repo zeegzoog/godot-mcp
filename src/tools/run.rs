@@ -526,7 +526,7 @@ fn movie_path(
     }
     let reason = inside.err().unwrap_or_default();
     let allowed_sentence = match allowed {
-        Some(dir) => format!("Or write it inside the recordings folder this server allows, {}", dir.display()),
+        Some(dir) => format!("Or write it inside the recordings folder this server allows, {}", usable_spelling(dir).display()),
         None => "To write outside the project, the person sets GODOT_MCP_MOVIE_DIR (or --movie-dir) in this server's configuration to the folder recordings may go to, and reconnects the server".to_string(),
     };
     Err(ToolResult::error(
@@ -553,6 +553,13 @@ fn resolve_in_movie_dir(allowed: &Path, requested: &str) -> Option<PathBuf> {
     on_disk(&path)?
         .starts_with(on_disk(allowed)?)
         .then_some(path)
+}
+
+/// The recordings folder as a request may spell it: on Unix a relative setting such as
+/// `../movies` keeps its `..`, which no requested path may contain. Windows has removed it already.
+fn usable_spelling(allowed: &Path) -> PathBuf {
+    let resolved = if cfg!(unix) { on_disk(allowed) } else { None };
+    resolved.unwrap_or_else(|| allowed.to_path_buf())
 }
 
 /// The longest part of `path` that exists. A link counts as existing, so it is checked rather

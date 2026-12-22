@@ -504,6 +504,11 @@ impl Session {
         session
     }
 
+    /// The working directory of a server started with `start` or `start_with_env`.
+    pub fn workdir(&self) -> &Path {
+        self._cwd.path()
+    }
+
     pub async fn send_raw(&mut self, line: &str) {
         self.stdin
             .write_all(format!("{line}\n").as_bytes())

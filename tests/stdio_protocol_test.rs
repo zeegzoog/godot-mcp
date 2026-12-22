@@ -942,3 +942,47 @@ async fn removing_a_setting_through_an_addon_without_remove_asks_to_update_it() 
         assert!(!text.contains("value must be"), "{args}: {text}");
     }
 }
+
+/// A relative recordings folder starts at the folder the server was started in, whether or not
+/// it exists yet, and allows nothing beside it.
+#[tokio::test]
+async fn a_relative_recordings_folder_starts_at_the_server_s_working_directory() {
+    let project = project_dir();
+    let (godot, record) = common::recording_godot(project.path());
+    let mut session = Session::start_with_env(
+        free_port(),
+        &godot,
+        &[("GODOT_MCP_MOVIE_DIR", "movies/shorts")],
+    )
+    .await;
+    let workdir = session.workdir().to_path_buf();
+    let folder = workdir.join("movies").join("shorts");
+    let request = |path: std::path::PathBuf| {
+        json!({
+            "project_path": project.path(),
+            "mode": "process",
+            "movie": {"path": path},
+        })
+    };
+
+    let refused = session
+        .call_tool(
+            "godot_run_project",
+            request(workdir.join("elsewhere").join("x.avi")),
+            Duration::from_secs(60),
+        )
+        .await;
+    assert!(is_tool_error(&refused), "{refused}");
+    assert!(!workdir.join("movies").exists());
+
+    let started = session
+        .call_tool(
+            "godot_run_project",
+            request(folder.join("take1.avi")),
+            Duration::from_secs(60),
+        )
+        .await;
+    assert!(!is_tool_error(&started), "{started}");
+    assert!(folder.is_dir());
+    common::wait_for_file(&record).await;
+}

@@ -542,25 +542,32 @@ fn movie_path(
 /// exist yet. Nothing is created here: a path refused later (a wrong extension, an earlier
 /// recording) must leave no folder behind, and the output folder is made before the run. The
 /// part of `allowed` that exists is checked the way `resolve_in_project` checks a project (links
-/// included); the missing folders under it cannot be links, so the path must spell them as
-/// `allowed` does.
+/// included), and both paths are compared by the folder on disk their existing part names; the
+/// missing folders under it cannot be links, so the path must spell them as `allowed` does.
 fn resolve_in_movie_dir(allowed: &Path, requested: &str) -> Option<PathBuf> {
-    let mut base = allowed;
-    // A link counts as existing, so it is checked rather than skipped.
-    while std::fs::symlink_metadata(base).is_err() {
-        base = base
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())?;
-    }
+    let base = existing_part(allowed)?;
     let path = resolve_in_project(base, requested).ok()?;
     if base == allowed {
         return Some(path);
     }
-    let missing = allowed.strip_prefix(base).ok()?;
-    let inside = path
-        .strip_prefix(base)
-        .is_ok_and(|rest| rest.starts_with(missing));
-    inside.then_some(path)
+    on_disk(&path)?
+        .starts_with(on_disk(allowed)?)
+        .then_some(path)
+}
+
+/// The longest part of `path` that exists. A link counts as existing, so it is checked rather
+/// than skipped.
+fn existing_part(path: &Path) -> Option<&Path> {
+    path.ancestors()
+        .filter(|part| !part.as_os_str().is_empty())
+        .find(|part| std::fs::symlink_metadata(part).is_ok())
+}
+
+/// `path` with its existing part resolved and the missing part as it is spelled.
+fn on_disk(path: &Path) -> Option<PathBuf> {
+    let existing = existing_part(path)?;
+    let missing = path.strip_prefix(existing).ok()?;
+    Some(existing.canonicalize().ok()?.join(missing))
 }
 
 /// The sentence of the run's answer that says what is being recorded and how to finish it.

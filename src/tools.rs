@@ -109,9 +109,12 @@ impl ToolManager {
         self
     }
 
-    /// Lets Movie Maker recordings be written inside `dir` as well as inside the project.
+    /// Lets Movie Maker recordings be written inside `dir` as well as inside the project. A
+    /// relative `dir` starts at the folder the server was started in.
     pub fn with_movie_dir(mut self, dir: Option<PathBuf>) -> Self {
-        self.movie_dir = dir.filter(|dir| !dir.as_os_str().is_empty());
+        self.movie_dir = dir
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .map(|dir| std::path::absolute(&dir).unwrap_or(dir));
         self
     }
 

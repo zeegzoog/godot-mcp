@@ -860,18 +860,20 @@ fn every_workflow_but_ci_needs_its_owner_s_review() {
             ))
         })
         .collect();
-    // The last matching line wins, so the exception must be the only other line for .github.
-    let github: Vec<(&str, bool)> = rules
-        .into_iter()
-        .filter(|(path, _)| path.contains(".github") || path.contains('*') || *path == "/")
+    assert!(rules.contains(&("/.github/", true)), "{rules:?}");
+    // The last matching line wins, so any line without an owner can take one away.
+    let without_owner: Vec<&str> = rules
+        .iter()
+        .filter(|(_, owned)| !owned)
+        .map(|(path, _)| *path)
         .collect();
-    assert_eq!(
-        github,
-        [("/.github/", true), ("/.github/workflows/ci.yml", false)]
-    );
-    let ci = read(".github/workflows/ci.yml");
+    assert_eq!(without_owner, ["/.github/workflows/ci.yml"]);
+    let ci = read(".github/workflows/ci.yml").replace("\r\n", "\n");
     assert!(
-        !ci.contains(": write") && !ci.contains("write-all") && !ci.contains("secrets."),
+        ci.contains("\npermissions:\n  contents: read\n")
+            && !ci.contains(": write")
+            && !ci.contains("write-all")
+            && !ci.contains("secrets"),
         "a workflow without an owner must not write or read secrets"
     );
 }

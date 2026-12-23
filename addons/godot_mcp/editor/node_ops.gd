@@ -51,7 +51,9 @@ func reparent(peer: WebSocketPeer, cmd_id: String, params: Dictionary) -> void:
     var paths: RefCounted = null
     if parent != old_parent:
         paths = NodeRename.new(_bridge, root, node, String(node.name), [], parent)
-    var place: PackedStringArray = _place_to_keep(node, parent) if bool(params.get("keep_global_transform", true)) else PackedStringArray()
+    var place: PackedStringArray = []
+    if parent != old_parent and bool(params.get("keep_global_transform", true)):
+        place = _place_to_keep(node, parent)
 
     _undo_redo.create_action("Move Node " + String(node.name), UndoRedo.MERGE_DISABLE, root)
     if parent == old_parent:
@@ -104,6 +106,10 @@ func _move_problem(root: Node, node: Node, parent: Node, params: Dictionary) -> 
     var brought_by: String = _bridge.call("bringing_scene", root, node)
     if not brought_by.is_empty():
         return "'%s' comes from %s, and Godot saves no other parent for it in this scene; move it in %s" % [path, brought_by, brought_by]
+    for placed: Node in [node, parent]:
+        var unsaved: String = _unsaved_problem(root, placed)
+        if not unsaved.is_empty():
+            return unsaved
     var last: int = parent.get_child_count()
     if node.get_parent() == parent:
         last -= 1
@@ -119,27 +125,39 @@ func _move_problem(root: Node, node: Node, parent: Node, params: Dictionary) -> 
             return "index must be a whole number from 0 to %d, the place among the children of '%s'" % [last, String(root.get_path_to(parent))]
     return ""
 
+## Why what stands at the node is not saved with the scene, or "": a script made it, or one of the
+## nodes above it, without an owner.
+func _unsaved_problem(root: Node, node: Node) -> String:
+    var current: Node = node
+    while current != null and current != root:
+        if current.owner == null:
+            return "'%s' is not saved with the scene: it has no owner, as a node a script made. Change that script instead" % String(root.get_path_to(current))
+        current = current.get_parent()
+    return ""
+
 ## The properties that keep the node where it is in the scene under its new parent; none when it has
 ## no place, when the new parent does not change it, or when no value could keep it.
 func _place_to_keep(node: Node, parent: Node) -> PackedStringArray:
-    if not node.is_inside_tree() or bool(node.get("top_level")):
+    # Only these have a place, and only they have top_level to ask for.
+    if not node.is_inside_tree() or not (node is Node3D or node is CanvasItem):
+        return []
+    if bool(node.get("top_level")):
         return []
     if node is Node3D:
         var from_3d: Transform3D = _global_3d(node.get_parent())
         var to_3d: Transform3D = _global_3d(parent)
         return PLACE_3D if from_3d != to_3d and not is_zero_approx(to_3d.basis.determinant()) else PackedStringArray()
-    if not node is CanvasItem:
-        return []
     # A container places its children itself.
     if node is Control and parent is Container:
         return []
     var from_2d: Transform2D = _global_2d(node.get_parent())
     var to_2d: Transform2D = _global_2d(parent)
-    if from_2d == to_2d or is_zero_approx(to_2d.determinant()):
+    if is_zero_approx(to_2d.determinant()):
         return []
+    # The anchors of a Control follow the size of its new parent, not only where that stands.
     if node is Control:
         return PLACE_CONTROL
-    return PLACE_2D if node is Node2D else PackedStringArray()
+    return PLACE_2D if from_2d != to_2d and node is Node2D else PackedStringArray()
 
 func _global_3d(node: Node) -> Transform3D:
     return (node as Node3D).global_transform if node is Node3D else Transform3D.IDENTITY
@@ -160,6 +178,10 @@ func duplicate_node(peer: WebSocketPeer, cmd_id: String, params: Dictionary) -> 
         return
     if node == root:
         _refuse(peer, cmd_id, "The scene root cannot be duplicated: a scene has one root. Instance the saved scene with godot_add_node scene instead")
+        return
+    var unsaved: String = _unsaved_problem(root, node)
+    if not unsaved.is_empty():
+        _refuse(peer, cmd_id, "The node was not duplicated: " + unsaved)
         return
     var parent: Node = node.get_parent()
     var guard: Dictionary = _bridge.call("editable_instances_or_error", peer, cmd_id, root, node, params)

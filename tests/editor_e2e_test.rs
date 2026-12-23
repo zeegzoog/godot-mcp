@@ -8205,6 +8205,11 @@ async fn moving_a_node_to_another_parent_keeps_its_place_and_the_paths() {
         .expect("read");
         assert_eq!(read["properties"][property]["value"], value, "{read}");
     }
+    assert!(
+        !editor.log_text().contains("SCRIPT ERROR"),
+        "moving a node that has no place raised a script error:\n{}",
+        editor.log_text()
+    );
 
     // The same parent with an index puts the node in another order.
     let ordered = call(
@@ -8303,6 +8308,41 @@ async fn a_move_that_cannot_be_saved_is_refused() {
     );
 }
 
+const ANCHOR_FILES: &[(&str, &str)] = &[(
+    "anchor.tscn",
+    "[gd_scene format=3]\n\n[node name=\"Screen\" type=\"Control\"]\n\n[node name=\"Wide\" type=\"Control\" parent=\".\"]\noffset_right = 1000.0\noffset_bottom = 600.0\n\n[node name=\"Corner\" type=\"Control\" parent=\"Wide\"]\nlayout_mode = 1\nanchors_preset = 3\nanchor_left = 1.0\nanchor_top = 1.0\nanchor_right = 1.0\nanchor_bottom = 1.0\noffset_left = -100.0\noffset_top = -50.0\n\n[node name=\"Small\" type=\"Control\" parent=\".\"]\noffset_right = 200.0\noffset_bottom = 100.0\n",
+)];
+
+/// An anchored Control keeps its place also under a parent that stands at the same spot and has
+/// another size, where only the anchors would move it.
+#[tokio::test]
+#[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
+async fn an_anchored_control_keeps_its_place_under_a_parent_of_another_size() {
+    let editor = start_editor_with(None, "", ANCHOR_FILES, "").await;
+    let bridge = &editor.bridge;
+    let call = |command: &'static str, params: Value| async move {
+        bridge.send_command(command, params).await
+    };
+    call("open_scene", json!({"scene_path": "res://anchor.tscn"}))
+        .await
+        .expect("open");
+    let moved = call(
+        "reparent_node",
+        json!({"node_path": "Wide/Corner", "parent_node_path": "Small"}),
+    )
+    .await
+    .expect("move");
+    // It stood at (900, 550); the anchors now start at (200, 100).
+    for (property, value) in [
+        ("offset_left", "700.0"),
+        ("offset_top", "450.0"),
+        ("offset_right", "800.0"),
+        ("offset_bottom", "500.0"),
+    ] {
+        assert_eq!(moved["applied"][property], value, "{moved}");
+    }
+}
+
 const COPY_FILES: &[(&str, &str)] = &[
     (
         "copy.tscn",
@@ -8313,6 +8353,47 @@ const COPY_FILES: &[(&str, &str)] = &[
         "@tool\nextends Node2D\n\nfunc _ready() -> void:\n\tvar made := Node2D.new()\n\tmade.name = \"Made\"\n\tadd_child(made)\n",
     ),
 ];
+
+/// A node a script made without an owner is not saved, so nothing placed under it would be.
+#[tokio::test]
+#[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
+async fn nothing_is_moved_or_copied_to_where_the_scene_would_not_save_it() {
+    let files: Vec<(&str, &str)> = RENAME_FILES.iter().chain(COPY_FILES).copied().collect();
+    let editor = start_editor_with(Some(UNDO_HOOK), "", &files, "").await;
+    let bridge = &editor.bridge;
+    let call = |command: &'static str, params: Value| async move {
+        bridge.send_command(command, params).await
+    };
+    call("open_scene", json!({"scene_path": "res://copy.tscn"}))
+        .await
+        .expect("open");
+    expect_error(
+        call(
+            "reparent_node",
+            json!({"node_path": "Last", "parent_node_path": "Maker/Made"}),
+        )
+        .await,
+        "not saved",
+    );
+    expect_error(
+        call(
+            "reparent_node",
+            json!({"node_path": "Maker/Made", "parent_node_path": "."}),
+        )
+        .await,
+        "not saved",
+    );
+    expect_error(
+        call("duplicate_node", json!({"node_path": "Maker/Made"})).await,
+        "not saved",
+    );
+    let tree = call("get_scene_tree", json!({})).await.expect("tree");
+    assert_eq!(
+        child_names(&tree["tree"]),
+        ["Unit", "Maker", "Last"],
+        "a refused call changed the scene"
+    );
+}
 
 /// A copy has everything the scene saves for the branch: values, references inside it, groups,
 /// connections and what was changed in an instance. It stands next to the original, and one undo

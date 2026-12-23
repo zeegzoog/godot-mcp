@@ -8,6 +8,22 @@ Releases 0.5.1 to 0.15.0 were built once per Godot version, from the branches `g
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-23
+
+A server that is killed no longer leaves Godot processes behind, `godot_run_script` neither stops a script that is still working nor waits for a program that a finished script left running, and `godot_game_set` accepts the size a window settles on. Update the addon together with the server (`godot_update_addon`, `restart_editor: true` while the editor has the project open). Tested with Godot 4.5 to 4.8.
+
+### Changed
+
+- The headless Godot of `godot_run_script`, `godot_review_assets` and `godot_world_map`, the game of `godot_run_pack`, the import and export of `godot_export_project`, the import of `godot_set_import_params` and the private editor of the `godot_code_*` tools now end with the server, also when a client kills it in the middle of a call. A cancelled call ends what that Godot had started too. A program that a finished script or export left running goes on, as before. On Windows with Godot 4.8, a program that Godot starts, such as `gradlew`, can still outlive the server when Godot has no console or `GODOT_PATH` names the console wrapper.
+- On macOS and Linux these runs need `/bin/sh`.
+- `godot_run_script` recognizes a script that has nothing left to do after a `SCRIPT ERROR` later: about 5.5 seconds for an error at the start, instead of 1.7. It starts Godot with `--print-fps` and takes the added lines out of the output; the project's log in `user://logs` has them. A project that buffers `print()` or runs below 10 frames a second is stopped by the time limit instead.
+
+### Fixed
+
+- `godot_run_script` no longer stops a script that works without printing inside one long frame after a `SCRIPT ERROR`, such as a test runner whose first assertion failed.
+- On macOS and Linux, a program that a script started with `OS.create_process` and left running no longer holds up the answer of `godot_run_script`, `godot_run_pack`, an export or an import. What it prints more than two seconds after Godot's end is not kept, and `godot_run_script` says so in `output_held_open`.
+- `godot_game_set` no longer refuses a `size` or `position` of a `Window` that the window system or the window's `min_size` and `max_size` adjust. The value it settled on is kept, and `adjusted` lists what was asked for.
+
 ## [0.20.0] - 2026-12-23
 
 Nodes can be moved and duplicated and signals disconnected, every tool answers one JSON object, and many calls that reported success while doing something else are now refused. It also fixes a security problem. Update the addon together with the server (`godot_update_addon`, `restart_editor: true` while the editor has the project open). Tested with Godot 4.5 to 4.8.
@@ -576,7 +592,8 @@ part of every release), and note the behaviour changes below.
   property operations, viewport capture), headless CLI fallback for version, script validation
   and launching the editor.
 
-[Unreleased]: https://github.com/zeegzoog/godot-mcp/compare/v0.20.0...master
+[Unreleased]: https://github.com/zeegzoog/godot-mcp/compare/v0.21.0...master
+[0.21.0]: https://github.com/zeegzoog/godot-mcp/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/zeegzoog/godot-mcp/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/zeegzoog/godot-mcp/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/zeegzoog/godot-mcp/compare/v0.17.0...v0.18.0

@@ -114,6 +114,28 @@ fn every_schema_is_closed_to_undeclared_keys() {
     }
 }
 
+/// The names MCP recommends since revision 2025-11-25: 1 to 128 of `A-Z a-z 0-9 _ - .`, unique.
+#[test]
+fn tool_names_are_short_plain_and_unique() {
+    let mut seen = std::collections::HashSet::new();
+    for tool in ToolManager::list_tools() {
+        assert!(
+            (1..=128).contains(&tool.name.len())
+                && tool
+                    .name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')),
+            "{}",
+            tool.name
+        );
+        assert!(
+            seen.insert(tool.name.clone()),
+            "{} is listed twice",
+            tool.name
+        );
+    }
+}
+
 /// A value `schema` accepts, with the required keys only.
 fn sample(schema: &Value) -> Value {
     if let Some(first) = schema["enum"].get(0) {

@@ -21,10 +21,20 @@ fn no_godot() -> PathBuf {
 async fn initialize_echoes_a_supported_protocol_version() {
     let mut session = Session::start(free_port(), &no_godot()).await;
 
+    for version in ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] {
+        let reply = session
+            .request("initialize", json!({"protocolVersion": version}), FAST)
+            .await;
+        assert_eq!(reply["result"]["protocolVersion"], version);
+    }
     let reply = session
-        .request("initialize", json!({"protocolVersion": "2025-06-18"}), FAST)
+        .request("initialize", json!({"protocolVersion": "2025-11-25"}), FAST)
         .await;
-    assert_eq!(reply["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(
+        reply["result"]["capabilities"],
+        json!({"tools": {"listChanged": false}}),
+        "no tasks capability: a client may not ask for a task then"
+    );
     assert_eq!(
         reply["result"]["serverInfo"]["version"],
         godot_mcp::version::build_version(),
@@ -35,9 +45,42 @@ async fn initialize_echoes_a_supported_protocol_version() {
         .request("initialize", json!({"protocolVersion": "1999-01-01"}), FAST)
         .await;
     assert_eq!(
-        reply["result"]["protocolVersion"], "2025-06-18",
+        reply["result"]["protocolVersion"], "2025-11-25",
         "unsupported versions get the newest one the server speaks"
     );
+}
+
+/// Revision 2025-11-25: a server that declares no tasks capability answers a call that asks for a
+/// task as any other call, ignoring the request for a task.
+#[tokio::test]
+async fn a_call_that_asks_for_a_task_is_answered_as_a_plain_call() {
+    let mut session = Session::start(free_port(), &no_godot()).await;
+    session
+        .request("initialize", json!({"protocolVersion": "2025-11-25"}), FAST)
+        .await;
+    let reply = session
+        .request(
+            "tools/call",
+            json!({"name": "godot_draft_feedback", "arguments": {}, "task": {"ttl": 60000}}),
+            FAST,
+        )
+        .await;
+    assert!(reply["result"]["content"].is_array(), "{reply}");
+    assert!(reply["result"].get("task").is_none(), "{reply}");
+}
+
+/// Revision 2025-11-25: arguments the schema refuses are an error the model can read and correct,
+/// not a protocol error.
+#[tokio::test]
+async fn refused_arguments_are_a_tool_error_not_a_protocol_error() {
+    let mut session = Session::start(free_port(), &no_godot()).await;
+    for arguments in [json!({}), json!({"node_path": 5}), json!({"nodepath": "."})] {
+        let reply = session
+            .call_tool("godot_remove_node", arguments, FAST)
+            .await;
+        assert!(reply.get("error").is_none(), "{reply}");
+        assert!(is_tool_error(&reply), "{reply}");
+    }
 }
 
 #[tokio::test]

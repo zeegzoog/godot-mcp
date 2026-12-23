@@ -17,7 +17,8 @@ use tokio::task::{AbortHandle, JoinSet};
 use tracing::{error, info};
 
 /// Newest first: a client asking for anything else is answered with the first entry.
-const SUPPORTED_PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const SUPPORTED_PROTOCOL_VERSIONS: [&str; 4] =
+    ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;

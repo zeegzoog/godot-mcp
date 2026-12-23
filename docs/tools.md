@@ -150,6 +150,8 @@ These Godot processes end with the server, however it ends, also when a client k
 - The headless Godot that `godot_export_project` starts for the import and the export, and `godot_set_import_params` for the import, with the programs an export waits for, such as `gradlew` in an Android build. An export cut off this way can leave an incomplete file at `output_path`.
 - The private headless editor behind the `godot_code_*` tools.
 
+One exception, on Windows with Godot 4.8: a program that Godot starts, such as `gradlew` or one that a script starts with `OS.execute` or `OS.create_process`, can go on after the server is killed if Godot has no console (the client started the server without one) or `GODOT_PATH` names the console wrapper (`*_console.exe`). A time limit still ends it.
+
 An editor opened with `godot_launch_editor` stays open. A program that a script started with `OS.create_process` and left running when it quit goes on too, and so does what a finished export left running, such as the Gradle daemon.
 
 On macOS and Linux a program that a script leaves running shares the script's output. Nobody reads that once the server is gone, and most programs end when they print then: give one that has to outlive the server an output of its own, for example with `/bin/sh -c 'exec <program> > <file> 2>&1'`.

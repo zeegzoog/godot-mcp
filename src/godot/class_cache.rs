@@ -12,7 +12,7 @@
 //! header this reader is not sure about is reported as such, never guessed.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// The cache file, relative to the project directory.
 pub const CACHE_FILE: &str = ".godot/global_script_class_cache.cfg";
@@ -309,7 +309,15 @@ fn project_file(project: &Path, res_path: &str) -> Option<PathBuf> {
         match part {
             "" | "." => {}
             ".." => return None,
-            part => file.push(part),
+            part => {
+                // A segment that is more than one plain name (on Windows `C:` or
+                // `\\server\share`) would replace the project path when pushed.
+                let mut components = Path::new(part).components();
+                match (components.next(), components.next()) {
+                    (Some(Component::Normal(_)), None) => file.push(part),
+                    _ => return None,
+                }
+            }
         }
     }
     Some(file)
@@ -1265,5 +1273,23 @@ mod tests {
             Some(root.join("shot.gd"))
         );
         assert_eq!(script_file(root, "res://../x.gd"), None);
+    }
+
+    /// The class cache is a file of the project, so a path in it must not name another
+    /// drive or a network share.
+    #[cfg(windows)]
+    #[test]
+    fn a_listed_path_cannot_leave_the_project_through_one_of_its_segments() {
+        let root = Path::new(r"C:\project");
+        for listed in [
+            r"res://\\server\share\x.gd",
+            r"res://sub/\\server\share\x.gd",
+            r"res://D:\x.gd",
+            r"res://D:x.gd",
+            r"res://\x.gd",
+            r"res://sub\..\..\x.gd",
+        ] {
+            assert_eq!(script_file(root, listed), None, "{listed}");
+        }
     }
 }

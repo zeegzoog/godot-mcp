@@ -1668,7 +1668,7 @@ for last; do :; done
 case \"$last\" in
   res://*) echo 'made.tres:2 - Parse Error: Unexpected end of file' >&2
            echo 'GODOT_MCP_RESOURCE={\"loaded\":false,\"class\":\"\"}' ;;
-  *) echo 'GODOT_MCP_CLASSES={\"scene\":[],\"resource\":[\"Curve\"]}' ;;
+  *) echo 'GODOT_MCP_CLASSES={\"scene\":[],\"resource\":[\"Curve\"],\"other\":[],\"parents\":{}}' ;;
 esac
 ",
     )
@@ -10029,7 +10029,7 @@ fn assert_not_about_the_editor(answer: &str) {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_game_that_dies_during_a_call_says_how_and_every_tool_agrees() {
-    let project = project_dir();
+    let project = common::runnable_project_dir();
     let tools = tempfile::tempdir().expect("tools dir");
     let godot = shell_godot(
         tools.path(),
@@ -10124,7 +10124,7 @@ async fn a_game_that_dies_during_a_call_says_how_and_every_tool_agrees() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_game_killed_from_outside_names_the_signal() {
-    let project = project_dir();
+    let project = common::runnable_project_dir();
     let tools = tempfile::tempdir().expect("tools dir");
     let manager = manager_in(
         project.path(),
@@ -10148,7 +10148,7 @@ async fn a_game_killed_from_outside_names_the_signal() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_game_this_server_stopped_says_so_afterwards() {
-    let project = project_dir();
+    let project = common::runnable_project_dir();
     let tools = tempfile::tempdir().expect("tools dir");
     let manager = manager_in(project.path(), common::sleeping_godot(tools.path()));
     let id = start_fake_run(&manager, project.path()).await;
@@ -10189,7 +10189,7 @@ async fn a_game_this_server_stopped_says_so_afterwards() {
 #[cfg(unix)]
 #[tokio::test]
 async fn output_that_is_not_utf8_does_not_kill_the_game() {
-    let project = project_dir();
+    let project = common::runnable_project_dir();
     let tools = tempfile::tempdir().expect("tools dir");
     let manager = manager_in(
         project.path(),

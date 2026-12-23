@@ -8089,6 +8089,384 @@ async fn a_node_another_scene_brings_keeps_its_name() {
         .expect("remove a node of the inheriting scene");
 }
 
+/// Moving a node to another parent keeps its place, follows every path that leads to it as the
+/// Scene dock does, names the paths it cannot change, and one undo puts all of it back.
+#[tokio::test]
+#[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
+async fn moving_a_node_to_another_parent_keeps_its_place_and_the_paths() {
+    let editor = start_editor_with(Some(UNDO_HOOK), "", RENAME_FILES, "").await;
+    let bridge = &editor.bridge;
+    let call = |command: &'static str, params: Value| async move {
+        bridge.send_command(command, params).await
+    };
+    let saved = || std::fs::read_to_string(editor.project.join("rename.tscn")).expect("scene");
+    call("open_scene", json!({"scene_path": "res://rename.tscn"}))
+        .await
+        .expect("open");
+    call(
+        "set_node_properties",
+        json!({"node_path": "Hero", "properties": {"position": [10, 20], "scale": [2, 2]}}),
+    )
+    .await
+    .expect("place the new parent");
+    for _ in 0..2 {
+        call("save_scene", json!({}))
+            .await
+            .expect("save as Godot writes it");
+    }
+    let before = saved();
+
+    let moved = call(
+        "reparent_node",
+        json!({"node_path": "Player", "parent_node_path": "Hero"}),
+    )
+    .await
+    .expect("move");
+    assert_eq!(moved["node_path"], "Hero/Player", "{moved}");
+    assert_eq!(moved["index"], 0, "{moved}");
+    assert_eq!(
+        moved["applied"]["position"], "Vector2(-5, -10)",
+        "the place in the scene is kept: {moved}"
+    );
+    let updated = moved["updated_paths"].to_string();
+    for place in [
+        "Follow",
+        "remote_path",
+        "by_default",
+        "by_name",
+        "data:path",
+        "hop",
+    ] {
+        assert!(updated.contains(place), "{place}: {moved}");
+    }
+    let stale = moved["stale_paths"].to_string();
+    for place in ["res://shared.tres", "Enemy/Aim", "res://enemy.tscn"] {
+        assert!(stale.contains(place), "{place}: {moved}");
+    }
+    call("save_scene", json!({})).await.expect("save moved");
+    let after = saved();
+    for expected in [
+        "[node name=\"Player\" type=\"Node2D\" parent=\"Hero\"",
+        "[node name=\"Gun\" type=\"Node2D\" parent=\"Hero/Player\"",
+        "unique_name_in_owner = true",
+        "remote_path = NodePath(\"../Hero/Player/Gun\")",
+        "by_default = NodePath(\"../Hero/Player\")",
+        "[NodePath(\"../Hero/Player\"), NodePath(\"../Follow\"), NodePath(\"%Player/Gun:position\")]",
+        "\"gun\": NodePath(\"../Hero/Player/Gun\")",
+        "target_node = NodePath(\"../Hero/Player\")",
+        "\npath = NodePath(\"../Hero/Player/Gun\")",
+        "tracks/0/path = NodePath(\"Hero/Player/Gun:position\")",
+    ] {
+        assert!(after.contains(expected), "{expected}\n{after}");
+    }
+    call("__test_undo", json!({})).await.expect("undo");
+    call("save_scene", json!({})).await.expect("save undone");
+    assert_eq!(
+        saved(),
+        before,
+        "one undo puts the node and every path back"
+    );
+
+    // The paths the moved node itself holds are followed too, also one its class has by default.
+    let follow = call(
+        "reparent_node",
+        json!({"node_path": "Follow", "parent_node_path": "Player", "index": 0, "keep_global_transform": false}),
+    )
+    .await
+    .expect("move the follower");
+    assert_eq!(follow["node_path"], "Player/Follow", "{follow}");
+    assert_eq!(follow["index"], 0, "{follow}");
+    let anims = call(
+        "reparent_node",
+        json!({"node_path": "Anims", "parent_node_path": "Player"}),
+    )
+    .await
+    .expect("move the player of animations");
+    assert!(
+        !anims["updated_paths"].to_string().contains("hop"),
+        "its tracks still start at the same node: {anims}"
+    );
+    for (node, property, value) in [
+        ("Player/Follow", "remote_path", "NodePath(\"../Gun\")"),
+        ("Player/Anims", "root_node", "NodePath(\"../..\")"),
+    ] {
+        let read = call(
+            "get_node_properties",
+            json!({"node_path": node, "properties": [property]}),
+        )
+        .await
+        .expect("read");
+        assert_eq!(read["properties"][property]["value"], value, "{read}");
+    }
+
+    // The same parent with an index puts the node in another order.
+    let ordered = call(
+        "reparent_node",
+        json!({"node_path": "Hero", "parent_node_path": ".", "index": 0}),
+    )
+    .await
+    .expect("reorder");
+    assert_eq!(ordered["index"], 0, "{ordered}");
+    assert!(ordered.get("updated_paths").is_none(), "{ordered}");
+    let tree = call("get_scene_tree", json!({})).await.expect("tree");
+    assert_eq!(
+        child_names(&tree["tree"]).first().map(String::as_str),
+        Some("Hero"),
+        "{tree}"
+    );
+}
+
+/// What Godot cannot save, or what would tie the tree in a knot, is refused before anything
+/// changes; a parent inside an instance needs make_editable.
+#[tokio::test]
+#[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
+async fn a_move_that_cannot_be_saved_is_refused() {
+    let editor = start_editor_with(Some(UNDO_HOOK), "", RENAME_FILES, "").await;
+    let bridge = &editor.bridge;
+    let call = |command: &'static str, params: Value| async move {
+        bridge.send_command(command, params).await
+    };
+    call("open_scene", json!({"scene_path": "res://rename.tscn"}))
+        .await
+        .expect("open");
+    call(
+        "add_node",
+        json!({"parent_node_path": "Hero", "node_type": "Node2D", "node_name": "Gun"}),
+    )
+    .await
+    .expect("a second Gun");
+    let to = |node: &'static str, parent: &'static str| json!({"node_path": node, "parent_node_path": parent});
+    for (params, needle) in [
+        (to(".", "Player"), "scene root"),
+        (to("Player", "Player"), "itself"),
+        (to("Player", "Player/Gun"), "itself"),
+        (to("Nobody", "Player"), "not found"),
+        (to("Player", "Nobody"), "not found"),
+        (to("Player", "."), "already"),
+        (to("Player/Gun", "Hero"), "already has a child"),
+        (to("Enemy/Muzzle", "Hero"), "res://enemy.tscn"),
+        (to("Player", "Enemy/Muzzle"), "make_editable"),
+        (
+            json!({"node_path": "Player", "parent_node_path": "Hero", "index": 9}),
+            "index",
+        ),
+        (
+            json!({"node_path": "Player", "parent_node_path": "Hero", "index": 0.5}),
+            "index",
+        ),
+    ] {
+        expect_error(call("reparent_node", params).await, needle);
+    }
+    let tree = call("get_scene_tree", json!({})).await.expect("tree");
+    assert_eq!(
+        child_names(&tree["tree"]),
+        ["Player", "Hero", "Follow", "Holder", "Anims", "Enemy"],
+        "a refused move changed the scene"
+    );
+
+    let inside = call(
+        "reparent_node",
+        json!({"node_path": "Player", "parent_node_path": "Enemy/Muzzle", "make_editable": true}),
+    )
+    .await
+    .expect("move into the instance");
+    assert_eq!(inside["made_editable"], json!(["Enemy"]), "{inside}");
+    // The instance with what was added to it moves as a whole and stays editable.
+    call(
+        "reparent_node",
+        json!({"node_path": "Enemy", "parent_node_path": "Hero"}),
+    )
+    .await
+    .expect("move the instance");
+    call("save_scene", json!({})).await.expect("save");
+    let saved = std::fs::read_to_string(editor.project.join("rename.tscn")).expect("scene");
+    for expected in [
+        "[node name=\"Player\" type=\"Node2D\" parent=\"Hero/Enemy/Muzzle\"",
+        "[editable path=\"Hero/Enemy\"]",
+    ] {
+        assert!(saved.contains(expected), "{expected}\n{saved}");
+    }
+
+    call("open_scene", json!({"scene_path": "res://child.tscn"}))
+        .await
+        .expect("open the inherited scene");
+    expect_error(
+        call("reparent_node", to("Muzzle", "Own")).await,
+        "res://enemy.tscn",
+    );
+}
+
+const COPY_FILES: &[(&str, &str)] = &[
+    (
+        "copy.tscn",
+        "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://holder.gd\" id=\"1\"]\n[ext_resource type=\"PackedScene\" path=\"res://enemy.tscn\" id=\"2\"]\n[ext_resource type=\"Script\" path=\"res://maker.gd\" id=\"3\"]\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Unit\" type=\"Node2D\" parent=\".\" node_paths=PackedStringArray(\"target_node\")]\nposition = Vector2(3, 4)\nscript = ExtResource(\"1\")\ntarget_node = NodePath(\"Gun\")\nnote = \"kept\"\n\n[node name=\"Gun\" type=\"Node2D\" parent=\"Unit\" groups=[\"guns\"]]\nunique_name_in_owner = true\n\n[node name=\"Enemy\" parent=\"Unit\" instance=ExtResource(\"2\")]\n\n[node name=\"Muzzle\" parent=\"Unit/Enemy\" index=\"0\"]\nposition = Vector2(7, 8)\n\n[node name=\"Extra\" type=\"Node2D\" parent=\"Unit/Enemy/Muzzle\" index=\"0\"]\n\n[node name=\"Maker\" type=\"Node2D\" parent=\".\"]\nscript = ExtResource(\"3\")\n\n[node name=\"Last\" type=\"Node2D\" parent=\".\"]\n\n[connection signal=\"visibility_changed\" from=\"Unit/Gun\" to=\"Unit\" method=\"queue_redraw\"]\n\n[editable path=\"Unit/Enemy\"]\n",
+    ),
+    (
+        "maker.gd",
+        "@tool\nextends Node2D\n\nfunc _ready() -> void:\n\tvar made := Node2D.new()\n\tmade.name = \"Made\"\n\tadd_child(made)\n",
+    ),
+];
+
+/// A copy has everything the scene saves for the branch: values, references inside it, groups,
+/// connections and what was changed in an instance. It stands next to the original, and one undo
+/// removes it.
+#[tokio::test]
+#[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
+async fn duplicating_a_node_copies_what_the_scene_saves() {
+    let files: Vec<(&str, &str)> = RENAME_FILES.iter().chain(COPY_FILES).copied().collect();
+    let editor = start_editor_with(Some(UNDO_HOOK), "", &files, "").await;
+    let bridge = &editor.bridge;
+    let call = |command: &'static str, params: Value| async move {
+        bridge.send_command(command, params).await
+    };
+    let saved = || std::fs::read_to_string(editor.project.join("copy.tscn")).expect("scene");
+    call("open_scene", json!({"scene_path": "res://copy.tscn"}))
+        .await
+        .expect("open");
+    for _ in 0..2 {
+        call("save_scene", json!({})).await.expect("save");
+    }
+    let before = saved();
+
+    let copied = call("duplicate_node", json!({"node_path": "Unit"}))
+        .await
+        .expect("duplicate");
+    assert_eq!(copied["path"], "Unit2", "{copied}");
+    assert_eq!(copied["class"], "Node2D", "{copied}");
+    assert_eq!(copied["index"], 1, "right after the original: {copied}");
+    assert_eq!(
+        copied["unique_names_dropped"],
+        json!(["Unit2/Gun"]),
+        "a scene has one node for each unique name: {copied}"
+    );
+    call("save_scene", json!({})).await.expect("save the copy");
+    let after = saved();
+    let copy = &after[after.find("name=\"Unit2\"").expect("the copy")..];
+    for expected in [
+        "position = Vector2(3, 4)",
+        "target_node = NodePath(\"Gun\")",
+        "note = \"kept\"",
+        "[node name=\"Gun\" type=\"Node2D\" parent=\"Unit2\"",
+        "groups=[\"guns\"]",
+        "[node name=\"Enemy\" parent=\"Unit2\"",
+        "position = Vector2(7, 8)",
+        "[node name=\"Extra\" type=\"Node2D\" parent=\"Unit2/Enemy/Muzzle\"",
+        "from=\"Unit2/Gun\" to=\"Unit2\" method=\"queue_redraw\"",
+        "[editable path=\"Unit2/Enemy\"]",
+    ] {
+        assert!(copy.contains(expected), "{expected}\n{after}");
+    }
+    assert_eq!(after.matches("unique_name_in_owner").count(), 1, "{after}");
+    call("__test_undo", json!({})).await.expect("undo");
+    call("save_scene", json!({})).await.expect("save undone");
+    assert_eq!(saved(), before, "one undo removes the copy");
+
+    // A name of the caller's own, and a script that makes its children itself makes them once.
+    let maker = call(
+        "duplicate_node",
+        json!({"node_path": "Maker", "node_name": "Second"}),
+    )
+    .await
+    .expect("duplicate the maker");
+    assert_eq!(maker["path"], "Second", "{maker}");
+    let tree = call("get_scene_tree", json!({})).await.expect("tree");
+    let second = find(&tree["tree"], "Second").expect("the copy");
+    assert_eq!(child_names(second).len(), 1, "{second}");
+
+    // A node an instance brings is copied into this scene; the root is not.
+    let muzzle = call("duplicate_node", json!({"node_path": "Unit/Enemy/Muzzle"}))
+        .await
+        .expect("duplicate a node of the instance");
+    assert_eq!(muzzle["path"], "Unit/Enemy/Muzzle2", "{muzzle}");
+    call("save_scene", json!({})).await.expect("save");
+    assert!(
+        saved().contains("[node name=\"Muzzle2\" type=\"Node2D\" parent=\"Unit/Enemy\""),
+        "{}",
+        saved()
+    );
+    expect_error(
+        call("duplicate_node", json!({"node_path": "."})).await,
+        "scene root",
+    );
+    expect_error(
+        call("duplicate_node", json!({"node_path": "Nobody"})).await,
+        "not found",
+    );
+    call("open_scene", json!({"scene_path": "res://rename.tscn"}))
+        .await
+        .expect("open the scene with a closed instance");
+    expect_error(
+        call("duplicate_node", json!({"node_path": "Enemy/Muzzle"})).await,
+        "make_editable",
+    );
+}
+
+/// A connection is removed with its bound values kept for undo. One that another scene brings, or
+/// that a running script made, is not this scene's to remove.
+#[tokio::test]
+#[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
+async fn disconnecting_a_signal_is_undone_with_its_bound_values() {
+    let files = [
+        (
+            "wires.tscn",
+            "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://wires.gd\" id=\"1\"]\n[ext_resource type=\"PackedScene\" path=\"res://wired.tscn\" id=\"2\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Button\" type=\"Button\" parent=\".\"]\n\n[node name=\"Wired\" parent=\".\" instance=ExtResource(\"2\")]\n\n[connection signal=\"pressed\" from=\"Button\" to=\".\" method=\"on_pressed\" flags=3 binds= [7]]\n",
+        ),
+        (
+            "wired.tscn",
+            "[gd_scene format=3]\n\n[node name=\"Wired\" type=\"Node2D\"]\n\n[node name=\"Inner\" type=\"Node2D\" parent=\".\"]\n\n[connection signal=\"draw\" from=\"Inner\" to=\".\" method=\"queue_redraw\"]\n",
+        ),
+        (
+            "wires.gd",
+            "@tool\nextends Node2D\n\nfunc _ready() -> void:\n\t$Button.toggled.connect(on_toggled)\n\nfunc on_pressed(_number: int) -> void:\n\tpass\n\nfunc on_toggled(_on: bool) -> void:\n\tpass\n",
+        ),
+    ];
+    let editor = start_editor_with(Some(UNDO_HOOK), "", &files, "").await;
+    let bridge = &editor.bridge;
+    let call = |command: &'static str, params: Value| async move {
+        bridge.send_command(command, params).await
+    };
+    let saved = || std::fs::read_to_string(editor.project.join("wires.tscn")).expect("scene");
+    call("open_scene", json!({"scene_path": "res://wires.tscn"}))
+        .await
+        .expect("open");
+    call("save_scene", json!({})).await.expect("save");
+    let before = saved();
+    assert!(before.contains("binds= [7]"), "{before}");
+
+    let pressed = json!({"node_path": "Button", "signal_name": "pressed", "target_path": ".", "method": "on_pressed"});
+    let gone = call("disconnect_signal", pressed.clone())
+        .await
+        .expect("disconnect");
+    assert_eq!(gone["disconnected"], true, "{gone}");
+    call("save_scene", json!({})).await.expect("save");
+    assert!(!saved().contains("on_pressed"), "{}", saved());
+    expect_error(call("disconnect_signal", pressed).await, "is not connected");
+    call("__test_undo", json!({})).await.expect("undo");
+    call("save_scene", json!({})).await.expect("save undone");
+    assert_eq!(saved(), before, "undo restores the flags and bound values");
+
+    for (params, needle) in [
+        (
+            json!({"node_path": "Wired/Inner", "signal_name": "draw", "target_path": "Wired", "method": "queue_redraw"}),
+            "res://wired.tscn",
+        ),
+        (
+            json!({"node_path": "Button", "signal_name": "toggled", "target_path": ".", "method": "on_toggled"}),
+            "script",
+        ),
+        (
+            json!({"node_path": "Button", "signal_name": "nonsense", "target_path": ".", "method": "on_pressed"}),
+            "no signal",
+        ),
+        (
+            json!({"node_path": "Nobody", "signal_name": "pressed", "target_path": ".", "method": "on_pressed"}),
+            "not found",
+        ),
+    ] {
+        expect_error(call("disconnect_signal", params).await, needle);
+    }
+}
+
 /// The editor refuses a script made for another class of node, whether it is attached, set as the
 /// `script` property or given to a new node, and says when a script does not compile.
 #[tokio::test]

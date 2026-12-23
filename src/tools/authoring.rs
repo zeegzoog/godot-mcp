@@ -49,6 +49,12 @@ pub fn catalog() -> Vec<Tool> {
             &["node_path", "signal_name", "method"],
         ).additive_idempotent(),
         tool(
+            "godot_disconnect_signal",
+            "Removes a connection the edited scene saves (undoable). One that an instanced or inherited scene brings, or that a script made, is refused.",
+            json!({"node_path": s("The node that emits; . is the root."), "signal_name": s("Connected signal (godot_list_signals)."), "target_path": s("Default: the same node."), "method": s("Method it calls.")}),
+            &["node_path", "signal_name", "method"],
+        ).destructive_idempotent(),
+        tool(
             "godot_list_signals",
             "Lists signals of a node in the edited scene.",
             json!({"node_path": s("Relative to the scene root. Default: the root.")}),
@@ -100,6 +106,7 @@ pub async fn call(tools: &ToolManager, name: &str, args: Value) -> ToolResult {
         "godot_create_scene" => create_scene(tools, &args).await,
         "godot_attach_script" => attach_script(tools, &args).await,
         "godot_connect_signal" => editor_or_error(tools, "connect_signal", &args).await,
+        "godot_disconnect_signal" => editor_or_error(tools, "disconnect_signal", &args).await,
         "godot_list_signals" => editor_or_error(tools, "list_signals", &args).await,
         "godot_create_resource" => create_resource(tools, &args).await,
         "godot_set_project_setting" => set_setting(tools, &args).await,

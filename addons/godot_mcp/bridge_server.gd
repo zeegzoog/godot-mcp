@@ -56,6 +56,7 @@ const RtLive: GDScript = preload("res://addons/godot_mcp/runtime/ops/rt_live.gd"
 const PropertyValues: GDScript = preload("res://addons/godot_mcp/core/property_values.gd")
 const SHADER_OPS_PATH: String = "res://addons/godot_mcp/editor/shader_ops.gd"
 const NodeRename: GDScript = preload("res://addons/godot_mcp/editor/node_rename.gd")
+const NodeOps: GDScript = preload("res://addons/godot_mcp/editor/node_ops.gd")
 const MAX_CAPTURE_DIMENSION: int = 1568
 const MIN_CAPTURE_SIZE: int = 16
 
@@ -89,6 +90,8 @@ const PARAM_TYPES: Dictionary = {
     "get_scene_tree": {"scene_path": TYPE_STRING},
     "add_node": {"parent_node_path": TYPE_STRING, "node_type": TYPE_STRING, "scene": TYPE_STRING, "node_name": TYPE_STRING, "properties": TYPE_DICTIONARY, "make_editable": TYPE_BOOL},
     "remove_node": {"node_path": TYPE_STRING},
+    "reparent_node": {"node_path": TYPE_STRING, "parent_node_path": TYPE_STRING, "index": TYPE_FLOAT, "keep_global_transform": TYPE_BOOL, "make_editable": TYPE_BOOL},
+    "duplicate_node": {"node_path": TYPE_STRING, "node_name": TYPE_STRING, "make_editable": TYPE_BOOL},
     "get_node_properties": {"node_path": TYPE_STRING, "properties": TYPE_ARRAY},
     "set_node_properties": {"node_path": TYPE_STRING, "properties": TYPE_DICTIONARY, "make_editable": TYPE_BOOL},
     "capture_viewport": {"view": TYPE_STRING, "max_dimension": TYPE_FLOAT},
@@ -104,6 +107,7 @@ const PARAM_TYPES: Dictionary = {
     "read_shader": {"shader_path": TYPE_STRING},
     "edit_shader": {"shader_path": TYPE_STRING, "old_text": TYPE_STRING, "new_text": TYPE_STRING, "version": TYPE_STRING},
     "connect_signal": {"node_path": TYPE_STRING, "signal_name": TYPE_STRING, "method": TYPE_STRING, "target_path": TYPE_STRING, "make_editable": TYPE_BOOL},
+    "disconnect_signal": {"node_path": TYPE_STRING, "signal_name": TYPE_STRING, "method": TYPE_STRING, "target_path": TYPE_STRING},
     "list_signals": {"node_path": TYPE_STRING},
     "create_resource": {"resource_path": TYPE_STRING, "class_name": TYPE_STRING},
     "set_resource_properties": {"resource_path": TYPE_STRING, "properties": TYPE_DICTIONARY},
@@ -534,6 +538,10 @@ func dispatch_command(peer: WebSocketPeer, cmd_id: String, cmd_type: String, par
             add_node(peer, cmd_id, params)
         "remove_node":
             remove_node(peer, cmd_id, params)
+        "reparent_node":
+            NodeOps.new(self).reparent(peer, cmd_id, params)
+        "duplicate_node":
+            NodeOps.new(self).duplicate_node(peer, cmd_id, params)
         "get_node_properties":
             get_node_properties(peer, cmd_id, params)
         "set_node_properties":
@@ -570,6 +578,8 @@ func dispatch_command(peer: WebSocketPeer, cmd_id: String, cmd_type: String, par
             script_tab(peer, cmd_id, params)
         "connect_signal":
             connect_signal(peer, cmd_id, params)
+        "disconnect_signal":
+            NodeOps.new(self).disconnect_signal(peer, cmd_id, params)
         "list_signals":
             list_signals(peer, cmd_id, params)
         "create_resource":

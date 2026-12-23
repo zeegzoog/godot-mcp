@@ -1,9 +1,11 @@
 @tool
 extends RefCounted
-## The paths of the edited scene that lead to a node, followed when the node gets another name, as
-## the Scene dock does: NodePath values in the properties of nodes and of the resources built into
-## the scene, also inside arrays and dictionaries, and the tracks of animations. A path is changed
-## only where it names the node; `%Name` and `..` steps and the part after `:` stay as they are.
+## The paths of the edited scene that lead to a node, followed when the node gets another name or
+## another parent, as the Scene dock does: NodePath values in the properties of nodes and of the
+## resources built into the scene, also inside arrays and dictionaries, and the tracks of animations.
+## A path is changed only where it names the node; `%Name` and `..` steps and the part after `:` stay
+## as they are. For a node that moves, a path that enters or leaves its branch is written anew from
+## end to end, also one held by a node of the branch.
 ## Text that merely holds a path (`$Player` in a script) is not looked at.
 
 const PATH_TYPES: Array[int] = [TYPE_OBJECT, TYPE_NODE_PATH, TYPE_ARRAY, TYPE_DICTIONARY]
@@ -23,6 +25,8 @@ var _root: Node
 var _target: Node
 var _old_name: String
 var _new_name: String
+## The parent the node moves to; null when it only gets another name.
+var _new_parent: Node
 ## Each {"object", "property" or "track", "before", "after", "entry"}.
 var _changes: Array[Dictionary] = []
 ## Paths this scene cannot save under the new name, as {"node", "property" or "animation", "in"...}.
@@ -30,15 +34,16 @@ var _stale: Array[Dictionary] = []
 var _seen: Dictionary = {}
 var _names_of: Dictionary = {}
 
-## Finds every path that leads to target, a node of the scene of root about to be renamed.
-## skipped names the properties of target the same call sets.
-func _init(bridge: Object, root: Node, target: Node, new_name: String, skipped: Array) -> void:
+## Finds every path that leads to target, a node of the scene of root about to be renamed, or moved
+## to new_parent. skipped names the properties of target the same call sets.
+func _init(bridge: Object, root: Node, target: Node, new_name: String, skipped: Array, new_parent: Node = null) -> void:
     _bridge = bridge
     _root = root
     _target = target
     _old_name = String(target.name)
     _new_name = new_name
-    if new_name != _old_name:
+    _new_parent = new_parent
+    if new_name != _old_name or new_parent != null:
         _follow_branch(root, _stored_names(), skipped)
 
 ## Adds the changes to the action being built, after the rename itself: a setter that looks its node
@@ -155,7 +160,7 @@ func _follow_property(base: Node, object: Object, property: String, entry: Dicti
 func _followed(base: Node, value: Variant, entry: Dictionary) -> Variant:
     match typeof(value):
         TYPE_NODE_PATH:
-            var path: NodePath = _renamed(base, value)
+            var path: NodePath = _path_after(base, value)
             if path != value:
                 return path
         TYPE_ARRAY, TYPE_DICTIONARY:
@@ -192,7 +197,7 @@ func _follow_resource(base: Node, resource: Resource, entry: Dictionary) -> void
     if resource is SceneReplicationConfig:
         # A replicated property is known by its path, so it cannot be given another one in place.
         for path: NodePath in (resource as SceneReplicationConfig).get_properties():
-            if _renamed(base, path) != path:
+            if _path_after(base, path) != path:
                 _stale.append(_with(entry, {"value": _bridge.call("describe_value", path), "in": "the replication config; remove the property there and add it again"}))
         return
     for property: String in _path_properties(resource.get_property_list()):
@@ -216,7 +221,7 @@ func _follow_animations(mixer: AnimationMixer, entry: Dictionary) -> void:
                     place["in"] = resource.resource_path.get_slice("::", 0)
             for track: int in animation.get_track_count():
                 var before: NodePath = animation.track_get_path(track)
-                var after: NodePath = _renamed(base, before)
+                var after: NodePath = _path_after(base, before)
                 if after != before:
                     _note(_with(place, {"track": track}), before, after, {"object": animation, "track": track})
 
@@ -232,6 +237,53 @@ func _with(entry: Dictionary, more: Dictionary) -> Dictionary:
     var result: Dictionary = entry.duplicate()
     result.merge(more, true)
     return result
+
+func _path_after(base: Node, path: NodePath) -> NodePath:
+    return _renamed(base, path) if _new_parent == null else _moved(base, path)
+
+## path, read from base, as it is once the node has its new parent; the same path when it neither
+## enters nor leaves the branch of the node, or leads to nothing in this scene.
+func _moved(base: Node, path: NodePath) -> NodePath:
+    if base == null or path.is_absolute():
+        return path
+    var current: Node = base
+    var crosses: bool = false
+    for index: int in path.get_name_count():
+        var step: String = String(path.get_name(index))
+        var next: Node = current.get_node_or_null(NodePath(step))
+        if next == null:
+            return path
+        # A unique name is found from anywhere in the scene, so it stays when the node moves.
+        if step == "..":
+            crosses = crosses or current == _target
+        elif next == _target and next != current and not step.begins_with("%"):
+            crosses = true
+        current = next
+    if not crosses or not (current == _root or _root.is_ancestor_of(current)):
+        return path
+    var from: PackedStringArray = _route_after(base)
+    var to: PackedStringArray = _route_after(current)
+    var shared: int = 0
+    while shared < mini(from.size(), to.size()) and from[shared] == to[shared]:
+        shared += 1
+    var steps: PackedStringArray = []
+    for up: int in from.size() - shared:
+        steps.append("..")
+    steps.append_array(to.slice(shared))
+    var text: String = "." if steps.is_empty() else "/".join(steps)
+    if path.get_subname_count() > 0:
+        text += ":" + String(path.get_concatenated_subnames())
+    return NodePath(text)
+
+## The names that lead from the root to the node once the move is made.
+func _route_after(node: Node) -> PackedStringArray:
+    var route: PackedStringArray = []
+    var current: Node = node
+    while current != null and current != _root:
+        route.append(String(current.name))
+        current = _new_parent if current == _target else current.get_parent()
+    route.reverse()
+    return route
 
 ## path, read from base, with the new name where it steps on the renamed node; the same path when it
 ## does not lead there.

@@ -1116,6 +1116,8 @@ fn node_editing_tools_accept_make_editable() {
         "godot_add_node",
         "godot_attach_script",
         "godot_connect_signal",
+        "godot_reparent_node",
+        "godot_duplicate_node",
     ] {
         let tool = tools
             .iter()
@@ -6734,6 +6736,8 @@ fn every_tool_declares_all_four_hints() {
         "godot_delete_file",
         "godot_move_file",
         "godot_remove_node",
+        "godot_reparent_node",
+        "godot_disconnect_signal",
         "godot_edit_script",
         "godot_edit_shader",
         "godot_create_shader",

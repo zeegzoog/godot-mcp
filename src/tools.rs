@@ -226,6 +226,8 @@ impl ToolManager {
             "godot_get_open_scenes" => self.handle_bridge_call("get_open_scenes", args).await,
             "godot_add_node" => self.handle_add_node(args).await,
             "godot_remove_node" => self.handle_bridge_call("remove_node", args).await,
+            "godot_reparent_node" => self.handle_bridge_call("reparent_node", args).await,
+            "godot_duplicate_node" => self.handle_bridge_call("duplicate_node", args).await,
             "godot_get_node_properties" => {
                 self.handle_bridge_call("get_node_properties", args).await
             }
@@ -1417,6 +1419,28 @@ fn build_catalog(feedback_mode: FeedbackMode) -> Vec<(Module, Vec<Tool>)> {
             }),
             &["node_path"],
         ).destructive_idempotent(),
+        tool(
+            "godot_reparent_node",
+            "Moves a node with its children to another parent in the active scene, or to another place among its siblings (undoable). Paths that lead to it follow (updated_paths; stale_paths are kept in other files). Refuses the root and a node an instanced or inherited scene brings.",
+            json!({
+                "node_path": {"type": "string", "description": "Node to move, relative to the scene root."},
+                "parent_node_path": {"type": "string", "description": "New parent; . is the root. The current parent with index only reorders."},
+                "index": {"type": "integer", "minimum": 0, "description": "Place among the parent's children. Default: last."},
+                "keep_global_transform": {"type": "boolean", "description": "Keep its place in the world (default true); false keeps its local transform."},
+                "make_editable": make_editable_param()
+            }),
+            &["node_path", "parent_node_path"],
+        ).destructive_idempotent(),
+        tool(
+            "godot_duplicate_node",
+            "Copies a node with its children, groups, scripts and outgoing connections, right after the original (undoable). Resources are shared with the original; unique names stay with it (unique_names_dropped).",
+            json!({
+                "node_path": {"type": "string", "description": "Node to copy, relative to the scene root; not the root."},
+                "node_name": {"type": "string", "description": "Name of the copy. Default: the original's, numbered. The answer has the final name."},
+                "make_editable": make_editable_param()
+            }),
+            &["node_path"],
+        ).additive(),
         tool(
             "godot_get_node_properties",
             "Reads a node's editor-visible properties as {type, value} in Godot's text format. properties reads only those names; ':' steps through a resource (material_override:shader_parameter/glow_amount). A name that cannot be read goes to property_errors; the rest are returned.",

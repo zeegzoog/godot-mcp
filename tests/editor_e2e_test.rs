@@ -6642,7 +6642,14 @@ async fn an_editor_without_a_port_setting_is_found_on_the_derived_port() {
     use godot_mcp::config::Config;
 
     let (godot, console) = godot_binaries();
-    let dir = tempfile::tempdir().expect("project dir");
+    // The folder's name decides the port, and another program may hold that one.
+    let dir = (0..20)
+        .map(|_| tempfile::tempdir().expect("project dir"))
+        .find(|dir| {
+            let port = godot_mcp::bridge_port::derived_port(dir.path());
+            std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+        })
+        .expect("a folder whose derived port is free");
     let project = dir.path();
     std::fs::write(
         project.join("project.godot"),

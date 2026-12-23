@@ -2509,8 +2509,10 @@ func connect_signal(peer: WebSocketPeer, cmd_id: String, params: Dictionary) -> 
     var root: Node = scene_root_or_error(peer, cmd_id)
     if root == null:
         return
-    var source: Node = find_scene_node(root, str(params.get("node_path", ".")))
-    var target: Node = find_scene_node(root, str(params.get("target_path", ".")))
+    var source_path: String = str(params.get("node_path", "."))
+    var target_path: String = str(params.get("target_path", source_path))
+    var source: Node = find_scene_node(root, source_path)
+    var target: Node = find_scene_node(root, target_path)
     var signal_name: String = str(params.get("signal_name", ""))
     var method_name: String = str(params.get("method", ""))
     if source == null or target == null:
@@ -2523,7 +2525,7 @@ func connect_signal(peer: WebSocketPeer, cmd_id: String, params: Dictionary) -> 
         send_error(peer, cmd_id, "Method name must be an identifier")
         return
     if not target.has_method(method_name):
-        send_error(peer, cmd_id, "Node '%s' has no method '%s'; attach a script that defines it first" % [str(params.get("target_path", ".")), method_name])
+        send_error(peer, cmd_id, "Node '%s' has no method '%s'; attach a script that defines it first" % [target_path, method_name])
         return
     var mismatch: String = _signal_mismatch(source, signal_name, target, method_name)
     # A script may emit a signal it declared without parameters with any arguments.

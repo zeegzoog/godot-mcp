@@ -8445,6 +8445,24 @@ async fn disconnecting_a_signal_is_undone_with_its_bound_values() {
     call("save_scene", json!({})).await.expect("save undone");
     assert_eq!(saved(), before, "undo restores the flags and bound values");
 
+    // Without target_path both commands mean the node that emits.
+    let own = json!({"node_path": "Button", "signal_name": "draw", "method": "queue_redraw"});
+    call("connect_signal", own.clone())
+        .await
+        .expect("connect to itself");
+    let listed = call("list_signals", json!({"node_path": "Button"}))
+        .await
+        .expect("list");
+    assert!(
+        listed
+            .to_string()
+            .contains(r#"{"method":"queue_redraw","target":"Button"}"#),
+        "{listed}"
+    );
+    call("disconnect_signal", own)
+        .await
+        .expect("disconnect from itself");
+
     for (params, needle) in [
         (
             json!({"node_path": "Wired/Inner", "signal_name": "draw", "target_path": "Wired", "method": "queue_redraw"}),

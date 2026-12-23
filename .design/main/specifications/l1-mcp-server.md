@@ -1,6 +1,6 @@
 # MCP Server Core
 
-**Version:** 1.8.0
+**Version:** 1.9.0
 **Status:** Stable
 **Layer:** concept
 
@@ -22,7 +22,7 @@ An MCP client (Claude Code, Claude Desktop, Cursor, VS Code, Antigravity) treats
 ## 2. Constraints & Assumptions
 
 - Transport: line-delimited JSON-RPC 2.0 over stdin/stdout only. Batch requests are not supported and are rejected explicitly.
-- Supported MCP protocol revisions: `2025-06-18`, `2025-03-26`, `2024-11-05` (newest first).
+- Supported MCP protocol revisions: `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` (newest first).
 - The server exposes the `tools` capability only, with a list that is fixed for the life of the process (`listChanged: false`); the feedback setting decides at start-up which feedback tools it contains.
 - The `initialize` answer may carry a short usage guidance text for the agent (`instructions`); the feedback channel uses it (FB-10).
 - Configuration sources, highest precedence first: command-line flags, process environment (including an MCP client's `env` block), the person's own settings file (`godot-mcp/.env` in the configuration folder) and a `.env` file in the working directory only. A project's `.env` belongs to whoever wrote the project, so it may set only the bridge port, the language-server port and the feedback mode: it cannot choose a program the server runs, the bridge secret or a folder to write to, and no file can set a variable the server does not read (a search-path or library-injection variable would reach every process the server starts). A setting a file may not set is named in a warning with the file to use instead.
@@ -125,3 +125,4 @@ sequenceDiagram
 | 1.6.0 | 2026-11-27 | Agent (magic.spec) | [MODIFIED] MCP-5: a known kind of failure is also a structured code. Source: pull request 190. Stable → RFC → Stable after Post-Update Review. |
 | 1.7.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] The configuration sources: the person's own settings file may set everything, the working directory's `.env` only three settings, no parent directory is read and no variable the server does not read is applied. Source: pull request 208. Stable → RFC → Stable after Post-Update Review. |
 | 1.8.0 | 2026-12-23 | Agent (magic.spec) | [ADDED] The keys `GODOT_MCP_GODOT_PATHS` and `GODOT_MCP_LSP_PORT`, which existed and were missing here. [MODIFIED] MCP-2 (a call that ends abnormally is answered), MCP-5 (the shape of a successful answer), MCP-7 (a wrong port). Source: the simulation QA of 2026-12-22. Stable → RFC → Stable after Post-Update Review. |
+| 1.9.0 | 2026-12-23 | Agent (magic.spec) | [MODIFIED] The supported protocol revisions: 2025-11-25 is the newest. Source: the maintainer's decisions of 2026-12-23. Stable → RFC → Stable after Post-Update Review. |

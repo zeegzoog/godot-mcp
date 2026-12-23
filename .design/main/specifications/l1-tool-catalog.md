@@ -1,6 +1,6 @@
 # Tool Catalog
 
-**Version:** 1.26.0
+**Version:** 1.27.0
 **Status:** Stable
 **Layer:** concept
 
@@ -72,6 +72,8 @@ Agents call tools without seeing the implementation; a tool's contract has to be
 | `godot_get_scene_tree` | editor | no | Node hierarchy, scene-relative paths |
 | `godot_add_node` | editor | scene (undoable) | Any instantiable Node class or global script class |
 | `godot_remove_node` | editor | scene (undoable) | Root is protected |
+| `godot_reparent_node` | editor | scene (undoable) | Moves a node to another parent or another place among its siblings; it keeps its place in the world by default and the paths that lead to it follow |
+| `godot_duplicate_node` | editor | scene (undoable) | A copy of a node with what the scene saves of it, next to the original; unique names stay with the original |
 | `godot_get_node_properties` | editor | no | `{type, value}` per editor-visible property |
 | `godot_set_node_properties` | editor | scene (undoable) | All-or-nothing, read-back; an exported node reference takes the path of a node in the edited scene; `name` renames with the paths that lead to the node, `script` attaches a script |
 | `godot_capture_viewport` | editor (windowed) | editor state | PNG of the 2D/3D viewport with dimensions; without grid and gizmos, with the origin axes in 3D |
@@ -92,8 +94,9 @@ Agents call tools without seeing the implementation; a tool's contract has to be
 | `godot_edit_shader` | live-first | disk, editor state (undoable) | Replaces one fragment of an existing shader; refused while the editor holds unsaved changes to it |
 | `godot_validate_shader` | engine | no | Headless compile with Godot's shader compiler; each error as `file:line: message` |
 | `godot_connect_signal` | editor | scene (undoable) | Persistent connection inside the edited scene; a method that cannot take the signal's arguments is refused |
+| `godot_disconnect_signal` | editor | scene (undoable) | Removes a connection the edited scene saves; one that another scene brings or a script made is refused |
 | `godot_list_signals` | editor | no | Signals of a node and their connections |
-| `godot_create_resource` | live-first | disk | `.tres` of a built-in Resource class; never replaces a file; without an editor the new file is loaded once to prove it |
+| `godot_create_resource` | live-first | disk | `.tres` of a Resource class, built-in or a script's global class; never replaces a file; a virtual or abstract class is refused; without an editor a file of a built-in class is loaded once to prove it |
 | `godot_set_resource_properties` | live-first | disk, editor state (undoable) | Properties of a resource saved in its own `.tres` or `.res` file; all or nothing, each value before and after (CA-19) |
 | `godot_get_project_settings` | live-first | no | Settings from the editor, else from `project.godot` |
 | `godot_set_project_setting` | live-first | disk | One setting: a value, a value written as `project.godot` stores it, or its removal; type-checked and escaped (CA-4); an addon older than the server is named as the reason when it cannot take the call, and nothing is written under an editor the server launched that has not connected yet |
@@ -184,3 +187,4 @@ graph TD
 | 1.24.0 | 2026-11-27 | Agent (magic.spec) | [MODIFIED] TL-13: a file an earlier write left without its uid keeps the uid the project knows for it. Source: pull request 148. Stable → RFC → Stable after Post-Update Review. |
 | 1.25.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] TL-4 (links are followed whether or not their target exists, network shares are refused by their spelling) and the rows of `godot_validate_script`, `godot_set_import_params`, `godot_create_scene`, `godot_attach_script`, `godot_set_project_setting`, `godot_run_output`, `godot_game_set`, `godot_game_input`, `godot_game_screenshot`, `godot_set_export_preset` and `godot_export_project`. Source: pull requests 208, 210, 212, 214, 215, 216, 221, 223, 226, 227 and 228. Stable → RFC → Stable after Post-Update Review. |
 | 1.26.0 | 2026-12-23 | Agent (magic.spec) | [MODIFIED] TL-1 (every depth, declared limits), TL-4 (names of new files), TL-7 (hints), TL-10 (`other_project`), TL-11 (status, runs without a scene, a project already open) and the rows of the tools these change; the export link names EX-9. Source: the simulation QA of 2026-12-22. Stable → RFC → Stable after Post-Update Review. |
+| 1.27.0 | 2026-12-23 | Agent (magic.spec) | [ADDED] `godot_reparent_node`, `godot_duplicate_node` and `godot_disconnect_signal`. [MODIFIED] The row of `godot_create_resource`. Source: the maintainer's decisions of 2026-12-23. Stable → RFC → Stable after Post-Update Review. |

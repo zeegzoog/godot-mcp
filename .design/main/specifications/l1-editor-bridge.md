@@ -1,6 +1,6 @@
 # Live Editor Bridge
 
-**Version:** 1.5.0
+**Version:** 1.6.0
 **Status:** Stable
 **Layer:** concept
 
@@ -70,12 +70,13 @@ The editor is a live, stateful environment shared with a human. Anything an AI a
 | `save_scene` | disk | Saves the active scene through the editor |
 | `add_node` | scene (undoable) | Native classes and global script classes deriving from Node |
 | `remove_node` | scene (undoable) | Restores order and ownership on undo |
+| `reparent_node`, `duplicate_node` | scene (undoable) | A node moved with the paths that lead to it; a copy of what the scene saves of a node |
 | `set_node_properties` | scene (undoable) | All-or-nothing, typed conversion, read-back |
 | `capture_viewport` | editor state | Switches the main screen to 2D/3D, forces a draw, returns PNG; refuses headless editors and tiny viewports |
 | `run_project` / `stop_project` / `get_run_status` | play state | Editor Play mode |
 | `resave_resources` | editor file system | Importable assets re-imported synchronously, other files refreshed, a loaded resource or script reloaded in place ; no paths means a background full rescan |
 | `create_scene`, `create_resource` | disk | A new scene or resource file; never replaces one |
-| `attach_script`, `connect_signal` | scene (undoable) | Attach or detach a script; a persistent signal connection |
+| `attach_script`, `connect_signal`, `disconnect_signal` | scene (undoable) | Attach or detach a script; a persistent signal connection made or removed |
 | `list_signals`, `get_project_settings` | no | Signals of a node and their connections; project settings |
 | `set_project_setting`, `set_resource_properties` | disk (resource properties undoable) | One setting set or removed (CA-4); properties of a saved resource file (CA-19) |
 | `read_script`, `edit_script` | no / disk (undoable) | A script as the editor would save it; one fragment replaced |
@@ -146,3 +147,4 @@ graph LR
 | 1.3.0 | 2026-11-27 | Agent (magic.spec) | [ADDED] BR-14 (a versioned channel that refuses unknown parameters), BR-15 (bounded and readable replies), the `code` of an error reply and the move commands. [MODIFIED] `get_version`, `get_project_info` and the setting row. Source: pull requests 149, 152, 156, 157, 181, 182, 189 and 190. Stable → RFC → Stable after Post-Update Review. |
 | 1.4.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] BR-2: a connection is trusted after its first command carried the secret, only trusted connections get events, a wrong or silent connection is closed, the number of connections is bounded without pushing a new client out, the comparison takes constant time and the secret's folder is private before the secret is written. [MODIFIED] The relay row names `game_errors`. Source: pull requests 208 and 210. Stable → RFC → Stable after Post-Update Review. |
 | 1.5.0 | 2026-12-23 | Agent (magic.spec) | [MODIFIED] BR-5 (a rename takes the paths along), BR-7 (numbers that do not fit, properties that decide how a node is saved), BR-12 (names a scene brings) and BR-13 (a wrong port). Source: the simulation QA of 2026-12-22. Stable → RFC → Stable after Post-Update Review. |
+| 1.6.0 | 2026-12-23 | Agent (magic.spec) | [ADDED] The commands `reparent_node`, `duplicate_node` and `disconnect_signal`. Source: the maintainer's decisions of 2026-12-23. Stable → RFC → Stable after Post-Update Review. |

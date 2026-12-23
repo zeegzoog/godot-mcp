@@ -270,7 +270,7 @@ echo 4.8.beta1.stand-in
 exit /b 0
 :classes
 >>\"%~dp0class_lists.txt\" echo c
-echo GODOT_MCP_CLASSES={\"scene\":[\"Node\",\"Node2D\",\"Node3D\",\"Control\"],\"resource\":[\"Resource\",\"Curve\",\"Gradient\"],\"other\":[\"Object\",\"RefCounted\",\"CanvasItem\"],\"parents\":{\"Object\":\"\",\"RefCounted\":\"Object\",\"Resource\":\"RefCounted\",\"Node\":\"Object\",\"CanvasItem\":\"Node\",\"Node2D\":\"CanvasItem\",\"Control\":\"CanvasItem\",\"Node3D\":\"Node\"}}
+echo GODOT_MCP_CLASSES={\"scene\":[\"Node\",\"Node2D\",\"Node3D\",\"Control\"],\"resource\":[\"Resource\",\"Curve\",\"Gradient\",\"ImageTexture\"],\"virtual\":[\"Texture2D\"],\"other\":[\"Object\",\"RefCounted\",\"CanvasItem\"],\"parents\":{\"Object\":\"\",\"RefCounted\":\"Object\",\"Resource\":\"RefCounted\",\"Node\":\"Object\",\"CanvasItem\":\"Node\",\"Node2D\":\"CanvasItem\",\"Control\":\"CanvasItem\",\"Node3D\":\"Node\",\"Texture2D\":\"Resource\",\"ImageTexture\":\"Texture2D\"}}
 exit /b 0
 :load
 set FILE=%PROJ%\\%LAST:~6%
@@ -300,7 +300,7 @@ done
 case \"$last\" in
   --version) echo v >> \"$here/versions.txt\"; echo 4.8.beta1.stand-in; exit 0 ;;
   *class_list.gd) echo c >> \"$here/class_lists.txt\"
-    echo 'GODOT_MCP_CLASSES={\"scene\":[\"Node\",\"Node2D\",\"Node3D\",\"Control\"],\"resource\":[\"Resource\",\"Curve\",\"Gradient\"],\"other\":[\"Object\",\"RefCounted\",\"CanvasItem\"],\"parents\":{\"Object\":\"\",\"RefCounted\":\"Object\",\"Resource\":\"RefCounted\",\"Node\":\"Object\",\"CanvasItem\":\"Node\",\"Node2D\":\"CanvasItem\",\"Control\":\"CanvasItem\",\"Node3D\":\"Node\"}}'
+    echo 'GODOT_MCP_CLASSES={\"scene\":[\"Node\",\"Node2D\",\"Node3D\",\"Control\"],\"resource\":[\"Resource\",\"Curve\",\"Gradient\",\"ImageTexture\"],\"virtual\":[\"Texture2D\"],\"other\":[\"Object\",\"RefCounted\",\"CanvasItem\"],\"parents\":{\"Object\":\"\",\"RefCounted\":\"Object\",\"Resource\":\"RefCounted\",\"Node\":\"Object\",\"CanvasItem\":\"Node\",\"Node2D\":\"CanvasItem\",\"Control\":\"CanvasItem\",\"Node3D\":\"Node\",\"Texture2D\":\"Resource\",\"ImageTexture\":\"Texture2D\"}}'
     exit 0 ;;
 esac
 echo 'GODOT_MCP_SETTING={}'

@@ -68,6 +68,26 @@ pub fn new_scene(root_name: &str, native_type: &str, script: Option<&ScriptRef>)
     }
 }
 
+/// The text Godot saves for a new resource whose values are all defaults: the header with its uid
+/// and a `[resource]` section, without which the text loader stops at "Unexpected end of file".
+/// `script` is the global class and its script when the resource is of a script class;
+/// `native_type` is then the engine class that script extends.
+pub fn new_resource(native_type: &str, uid: &str, script: Option<(&str, &ScriptRef)>) -> String {
+    let native_type = godot_string(native_type);
+    let uid = godot_string(uid);
+    match script {
+        None => format!("[gd_resource type={native_type} format=3 uid={uid}]\n\n[resource]\n"),
+        Some((class, script)) => {
+            let id = "1_script";
+            format!(
+                "[gd_resource type={native_type} script_class={} format=3 uid={uid}]\n\n{}\n\n[resource]\nscript = ExtResource(\"{id}\")\n",
+                godot_string(class),
+                script.ext_resource(id)
+            )
+        }
+    }
+}
+
 /// What [`set_node_script`] changed.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ScriptEdit {

@@ -8485,6 +8485,86 @@ async fn disconnecting_a_signal_is_undone_with_its_bound_values() {
     }
 }
 
+/// A resource of the project's own class is written without making one, so the script's `_init`
+/// does not run (the script here is a tool script, which the editor would run). The file loads as
+/// that class. A virtual class makes an empty resource nobody can use, so it is refused with the
+/// classes that can be used instead.
+#[tokio::test]
+#[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
+async fn a_resource_of_a_script_class_is_created_without_running_the_script() {
+    let files = [
+        (
+            "item.gd",
+            "@tool\nclass_name Item\nextends Resource\n\n@export var power: int = 3\n\nfunc _init() -> void:\n\tFileAccess.open(\"res://ran.txt\", FileAccess.WRITE).store_string(\"ran\")\n",
+        ),
+        (
+            "blade.gd",
+            "class_name Blade\nextends Item\n\n@export var edge: float = 0.5\n",
+        ),
+        (
+            "shape.gd",
+            "@abstract\nclass_name BaseItem\nextends Resource\n",
+        ),
+        ("actor.gd", "class_name Actor\nextends Node\n"),
+    ];
+    let editor = start_editor_with(None, "", &files, "").await;
+    let bridge = &editor.bridge;
+    let create = |path: &'static str, class: &'static str| async move {
+        bridge
+            .send_command(
+                "create_resource",
+                json!({"resource_path": path, "class_name": class}),
+            )
+            .await
+    };
+    let made = create("res://items/sword.tres", "Item")
+        .await
+        .expect("a resource of a script class");
+    assert_eq!(made["class_name"], "Item", "{made}");
+    assert_eq!(made["script"], "res://item.gd", "{made}");
+    let blade = create("res://items/blade.tres", "Blade")
+        .await
+        .expect("a class that extends another script class");
+    assert_eq!(blade["script"], "res://blade.gd", "{blade}");
+    assert!(
+        !editor.project.join("ran.txt").exists(),
+        "creating the resource ran the script"
+    );
+    let text = std::fs::read_to_string(editor.project.join("items/sword.tres")).expect("sword");
+    assert!(
+        text.starts_with(
+            "[gd_resource type=\"Resource\" script_class=\"Item\" format=3 uid=\"uid://"
+        ),
+        "{text}"
+    );
+    let changed = bridge
+        .send_command(
+            "set_resource_properties",
+            json!({"resource_path": "res://items/sword.tres", "properties": {"power": 9}}),
+        )
+        .await
+        .expect("the file loads as its class");
+    assert_eq!(changed["saved"], true, "{changed}");
+    let text = std::fs::read_to_string(editor.project.join("items/sword.tres")).expect("sword");
+    assert!(
+        text.contains("script_class=\"Item\"") && text.contains("power = 9"),
+        "{text}"
+    );
+
+    for (path, class, needle) in [
+        ("res://a.tres", "BaseItem", "abstract"),
+        ("res://a.tres", "Actor", "not a Resource"),
+        ("res://a.tres", "Texture2D", "ImageTexture"),
+        ("res://a.tres", "AudioStream", "AudioStreamWAV"),
+        ("res://a.tres", "Nope", "Unknown resource class"),
+        ("res://a.res", "Item", ".tres"),
+        ("res://items/sword.tres", "Item", "already exists"),
+    ] {
+        expect_error(create(path, class).await, needle);
+    }
+    assert!(!editor.project.join("a.tres").exists());
+}
+
 /// The editor refuses a script made for another class of node, whether it is attached, set as the
 /// `script` property or given to a new node, and says when a script does not compile.
 #[tokio::test]

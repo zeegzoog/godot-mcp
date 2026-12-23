@@ -57,6 +57,7 @@ const PropertyValues: GDScript = preload("res://addons/godot_mcp/core/property_v
 const SHADER_OPS_PATH: String = "res://addons/godot_mcp/editor/shader_ops.gd"
 const NodeRename: GDScript = preload("res://addons/godot_mcp/editor/node_rename.gd")
 const NodeOps: GDScript = preload("res://addons/godot_mcp/editor/node_ops.gd")
+const ResourceOps: GDScript = preload("res://addons/godot_mcp/editor/resource_ops.gd")
 const MAX_CAPTURE_DIMENSION: int = 1568
 const MIN_CAPTURE_SIZE: int = 16
 
@@ -583,7 +584,7 @@ func dispatch_command(peer: WebSocketPeer, cmd_id: String, cmd_type: String, par
         "list_signals":
             list_signals(peer, cmd_id, params)
         "create_resource":
-            create_resource(peer, cmd_id, params)
+            ResourceOps.new(self).create(peer, cmd_id, params)
         "set_resource_properties":
             set_resource_properties(peer, cmd_id, params)
         "set_project_setting":
@@ -2616,36 +2617,6 @@ func list_signals(peer: WebSocketPeer, cmd_id: String, params: Dictionary) -> vo
             connections.append({"target": str(root.get_path_to(target as Node)), "method": callable.get_method()})
         signals.append({"name": signal_name, "connections": connections})
     send_success(peer, cmd_id, {"signals": signals})
-
-func create_resource(peer: WebSocketPeer, cmd_id: String, params: Dictionary) -> void:
-    var resource_path: String = to_res_path(str(params.get("resource_path", "")))
-    var resource_class: String = str(params.get("class_name", ""))
-    if resource_path.is_empty():
-        send_error(peer, cmd_id, "resource_path must be a res:// path")
-        return
-    if not _new_file_allowed(peer, cmd_id, resource_path):
-        return
-    # Saving over a file would replace it, also one the editor has open, without a way back.
-    if FileAccess.file_exists(resource_path):
-        send_error(peer, cmd_id, "File already exists: " + resource_path, "EXISTS")
-        return
-    if not (resource_path.ends_with(".tres") or resource_path.ends_with(".res")):
-        send_error(peer, cmd_id, "resource_path must end in .tres or .res")
-        return
-    if not ClassDB.class_exists(resource_class) or not ClassDB.can_instantiate(resource_class) or not ClassDB.is_parent_class(resource_class, "Resource"):
-        send_error(peer, cmd_id, "Unknown resource class: " + resource_class)
-        return
-    var made_folder: String = _ensure_folder(resource_path)
-    if not made_folder.is_empty():
-        send_error(peer, cmd_id, made_folder)
-        return
-    var resource: Resource = ClassDB.instantiate(resource_class)
-    var save_err: Error = ResourceSaver.save(resource, resource_path)
-    if save_err != OK:
-        send_error(peer, cmd_id, "Failed to save resource: " + error_string(save_err), "WRITE_FAILED")
-        return
-    EditorInterface.get_resource_filesystem().update_file(resource_path)
-    send_success(peer, cmd_id, {"resource_path": resource_path, "class_name": resource_class})
 
 ## Changes properties of a resource saved in its own .tres or .res file and saves it, as one
 ## undoable action: the loaded copy every open scene uses changes with it, and undo and redo save

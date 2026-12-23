@@ -197,6 +197,9 @@ pub enum ClassKind {
     Scene,
     /// A `Resource` class that can be instantiated: a valid resource class.
     Resource,
+    /// A `Resource` class the engine can instantiate but leaves methods of to a subclass, such as
+    /// `Texture2D`: only a script or an engine class that extends it is of use.
+    Virtual,
     /// Any other class the engine has: a script can extend it, no scene or resource is made of it.
     Other,
     /// The engine has no class of that name. An extension of a project may still add it: the
@@ -205,13 +208,16 @@ pub enum ClassKind {
 }
 
 /// The script the class check runs: it lists every built-in class by what the engine can create
-/// under its name, a `Node` (a scene root), a `Resource`, or neither. Fixed text with no input:
-/// the names are looked up in its answer, so no name reaches the engine at all.
+/// under its name, a `Node` (a scene root), a `Resource`, a `Resource` that only serves to be
+/// extended, or neither. `ClassDB` does not tell the third kind from the second: such a class has
+/// required virtual methods of its own, except two that Godot 4.5 does not mark. Fixed text with
+/// no input: the names are looked up in its answer, so no name reaches the engine at all.
 const CLASS_LIST_SCRIPT: &str = "extends SceneTree
 
 func _init() -> void:
 \tvar scene: PackedStringArray = PackedStringArray()
 \tvar resource: PackedStringArray = PackedStringArray()
+\tvar virtual: PackedStringArray = PackedStringArray()
 \tvar other: PackedStringArray = PackedStringArray()
 \tvar parents: Dictionary = {}
 \tfor name: String in ClassDB.get_class_list():
@@ -220,11 +226,22 @@ func _init() -> void:
 \t\tif made and ClassDB.is_parent_class(name, \"Node\"):
 \t\t\tscene.append(name)
 \t\telif made and ClassDB.is_parent_class(name, \"Resource\"):
-\t\t\tresource.append(name)
+\t\t\tif is_virtual(name):
+\t\t\t\tvirtual.append(name)
+\t\t\telse:
+\t\t\t\tresource.append(name)
 \t\telse:
 \t\t\tother.append(name)
-\tprint(\"GODOT_MCP_CLASSES=\", JSON.stringify({\"scene\": scene, \"resource\": resource, \"other\": other, \"parents\": parents}))
+\tprint(\"GODOT_MCP_CLASSES=\", JSON.stringify({\"scene\": scene, \"resource\": resource, \"virtual\": virtual, \"other\": other, \"parents\": parents}))
 \tquit()
+
+func is_virtual(name: String) -> bool:
+\tif name in [\"AudioStream\", \"VideoStream\"]:
+\t\treturn true
+\tfor method: Dictionary in ClassDB.class_get_method_list(name, true):
+\t\tif int(method[\"flags\"]) & METHOD_FLAG_VIRTUAL_REQUIRED:
+\t\t\treturn true
+\treturn false
 ";
 
 const CLASS_LIST_MARKER: &str = "GODOT_MCP_CLASSES=";
@@ -285,6 +302,8 @@ struct EngineFacts {
 struct ClassTable {
     scene: std::collections::HashSet<String>,
     resource: std::collections::HashSet<String>,
+    #[serde(default, rename = "virtual")]
+    virtual_resource: std::collections::HashSet<String>,
     other: std::collections::HashSet<String>,
     /// Every class with the class it extends; "" for `Object`.
     #[serde(default)]
@@ -297,11 +316,25 @@ impl ClassTable {
             ClassKind::Scene
         } else if self.resource.contains(class) {
             ClassKind::Resource
+        } else if self.virtual_resource.contains(class) {
+            ClassKind::Virtual
         } else if self.other.contains(class) {
             ClassKind::Other
         } else {
             ClassKind::Unknown
         }
+    }
+
+    /// The resource classes that can be created and extend `base`, by name.
+    fn resources_of(&self, base: &str) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .resource
+            .iter()
+            .filter(|class| self.is_a(class, base) == Some(true))
+            .cloned()
+            .collect();
+        names.sort();
+        names
     }
 
     /// Whether `class` is `base` or extends it; `None` when the engine lists one of them not.
@@ -961,6 +994,11 @@ impl CliRunner {
     /// [`Self::class_kind`]; `None` when the engine does not have one of them.
     pub async fn class_is_a(&self, class: &str, base: &str) -> Result<Option<bool>> {
         Ok(self.class_table().await?.is_a(class, base))
+    }
+
+    /// The built-in resource classes that can be created and extend `base`, by name.
+    pub async fn resource_classes_of(&self, base: &str) -> Result<Vec<String>> {
+        Ok(self.class_table().await?.resources_of(base))
     }
 
     async fn class_table(&self) -> Result<Arc<ClassTable>> {

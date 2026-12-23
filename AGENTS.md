@@ -96,6 +96,7 @@ Before submitting or committing changes, agents must execute and pass the comple
    godot --headless --check-only --path . --script addons/godot_mcp/editor/file_ops.gd
    godot --headless --check-only --path . --script addons/godot_mcp/editor/node_rename.gd
    godot --headless --check-only --path . --script addons/godot_mcp/editor/node_ops.gd
+   godot --headless --check-only --path . --script addons/godot_mcp/editor/resource_ops.gd
    godot --headless --check-only --path . --script addons/godot_mcp/editor/import_ops.gd
    godot --headless --check-only --path . --script addons/godot_mcp/editor/shader_ops.gd
    godot --headless --check-only --path . --script addons/godot_mcp/core/runtime_override.gd

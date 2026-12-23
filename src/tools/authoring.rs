@@ -62,7 +62,7 @@ pub fn catalog() -> Vec<Tool> {
         ).read_only(),
         tool(
             "godot_create_resource",
-            "Creates a .tres of a built-in Resource class; never replaces a file. Uses the editor when connected; else writes it with a uid and removes it with an error if a headless Godot cannot load it.",
+            "Creates a .tres of a Resource class, built-in or a script's class_name (written without running the script); never replaces a file. Uses the editor when connected; else writes it with a uid and removes it with an error if a headless Godot cannot load a built-in one.",
             json!({"resource_path": s("New res:// file ending in .tres."), "class_name": s("For example StandardMaterial3D."), "project_path": s("")}),
             &["resource_path", "class_name"],
         ).additive_idempotent(),
@@ -238,23 +238,25 @@ async fn write_scene(tools: &ToolManager, args: &Value) -> ToolResult {
         Ok(ClassKind::Scene) => (root_type.to_string(), None),
         // An extension of the project may add what the engine lacks, and a script class may not
         // take an engine class's name, so only an unknown name is looked up further.
-        Ok(kind @ (ClassKind::Resource | ClassKind::Other)) => {
+        Ok(kind @ (ClassKind::Resource | ClassKind::Virtual | ClassKind::Other)) => {
             return ToolResult::error(
                 format!(
                     "Class '{root_type}' is not a Node type a scene can have as its root: {}",
-                    if kind == ClassKind::Resource {
-                        "it is a resource class"
-                    } else {
+                    if kind == ClassKind::Other {
                         "the engine has it, but it is no Node class or is abstract"
+                    } else {
+                        "it is a resource class"
                     }
                 ),
                 &["Use a Node class the engine can create, such as Node2D, Node3D or Control"],
             );
         }
-        Ok(ClassKind::Unknown) => match global_class_root(tools, &project, root_type).await {
-            Ok((native, script)) => (native, Some(script)),
-            Err(result) => return result,
-        },
+        Ok(ClassKind::Unknown) => {
+            match global_class_base(tools, &project, root_type, Made::Node).await {
+                Ok((native, script)) => (native, Some(script)),
+                Err(result) => return result,
+            }
+        }
         Err(error) => return class_check_failed(&error),
     };
     let file = match resolve_new_file(&project, scene_path) {
@@ -307,30 +309,53 @@ async fn write_scene(tools: &ToolManager, args: &Value) -> ToolResult {
     ToolResult::json(&answer)
 }
 
-/// A scene root of the project's global script class `class`, as the editor's Create Node
-/// dialog makes it: the class's native base as the node type, with the class's script attached.
-async fn global_class_root(
+/// What a file is made of a global script class for.
+#[derive(Clone, Copy)]
+enum Made {
+    Node,
+    Resource,
+}
+
+/// The project's global script class `class` as a file names it, for a scene root or a resource:
+/// the class's native base as the type, with the class's script attached. The script is not run.
+async fn global_class_base(
     tools: &ToolManager,
     project: &Path,
     class: &str,
+    made: Made,
 ) -> Result<(String, scene_text::ScriptRef), ToolResult> {
-    let not_a_node = |detail: String| {
+    let (noun, examples) = match made {
+        Made::Node => ("Node", "Node2D, Node3D or Control"),
+        Made::Resource => ("Resource", "Curve or Gradient"),
+    };
+    let hints = [
+        format!("Use a {noun} class the engine can create, such as {examples}"),
+        format!(
+            "Or a global class_name whose script extends a {noun} class (it must be listed in {})",
+            class_cache::CACHE_FILE
+        ),
+    ];
+    let hints: Vec<&str> = hints.iter().map(String::as_str).collect();
+    let wrong_type = |detail: String| {
         ToolResult::error(
-            format!("Class '{class}' is not a Node type: {detail}"),
-            &[
-                "Use a Node class the engine can create, such as Node2D, Node3D or Control",
-                "Or a global class_name whose script extends a Node class (it must be listed in .godot/global_script_class_cache.cfg)",
-            ],
+            format!("Class '{class}' is not a {noun} type: {detail}"),
+            &hints,
         )
     };
     let found = match class_cache::global_class(project, class) {
         Ok(Some(found)) => found,
         Ok(None) => {
-            return Err(not_a_node(format!(
+            let detail = format!(
                 "the engine has no such class and {} lists no global class_name of that name. If a script declares it, {}",
                 class_cache::CACHE_FILE,
                 class_cache::REGISTER_STEP
-            )));
+            );
+            return Err(match made {
+                Made::Node => wrong_type(detail),
+                Made::Resource => {
+                    ToolResult::error(format!("Unknown resource class: {class}: {detail}"), &hints)
+                }
+            });
         }
         Err(reason) => {
             return Err(ToolResult::error(
@@ -360,20 +385,23 @@ async fn global_class_root(
     if found.entry.is_abstract {
         return Err(ToolResult::error(
             format!(
-                "Global class '{class}' ({script_path}) is @abstract, so no node of it can be made"
+                "Global class '{class}' ({script_path}) is @abstract, so no {} of it can be made",
+                noun.to_lowercase()
             ),
             &["Use a class that extends it and is not abstract"],
         ));
     }
     let native = found.native_base;
-    match tools.cli.class_kind(&native).await {
-        Ok(ClassKind::Scene) => {}
-        Ok(_) => {
-            return Err(not_a_node(format!(
-                "its script {script_path} extends {native}, which is not a Node class the engine can create"
-            )));
-        }
-        Err(error) => return Err(class_check_failed(&error)),
+    let fits = match (made, tools.cli.class_kind(&native).await) {
+        (_, Err(error)) => return Err(class_check_failed(&error)),
+        (Made::Node, Ok(kind)) => kind == ClassKind::Scene,
+        // A script may fill in what a virtual class leaves open.
+        (Made::Resource, Ok(kind)) => matches!(kind, ClassKind::Resource | ClassKind::Virtual),
+    };
+    if !fits {
+        return Err(wrong_type(format!(
+            "its script {script_path} extends {native}, which is not a {noun} class the engine can create"
+        )));
     }
     Ok((native, scene_text::ScriptRef::of_file(&file, &script_path)))
 }
@@ -414,29 +442,34 @@ async fn create_resource(tools: &ToolManager, args: &Value) -> ToolResult {
                     &["Use a path such as res://materials/wood.tres"],
                 );
             }
-            match tools.cli.class_kind(class_name).await {
-                Ok(ClassKind::Resource) => {}
-                Ok(_) => {
-                    return ToolResult::error(
-                        format!("Unknown resource class: {class_name}"),
-                        &[
-                            "Use a built-in Resource class the engine can create, such as Curve or Gradient",
-                        ],
-                    );
-                }
-                Err(McpError::Validation(problem)) => {
-                    return ToolResult::error(
-                        format!("Unknown resource class: {problem}"),
-                        &[
-                            "Use a built-in Resource class the engine can create, such as Curve or Gradient",
-                        ],
-                    );
-                }
-                Err(error) => return class_check_failed(&error),
-            }
             let project = match tools.host_project(args) {
                 Ok(path) => path,
                 Err(result) => return result,
+            };
+            let unknown = |name: String| {
+                ToolResult::error(
+                    format!("Unknown resource class: {name}"),
+                    &[
+                        "Use a Resource class the engine can create, such as Curve or Gradient, or a global class_name whose script extends one",
+                    ],
+                )
+            };
+            let (native_type, script) = match tools.cli.class_kind(class_name).await {
+                Ok(ClassKind::Resource) => (class_name.to_string(), None),
+                Ok(ClassKind::Virtual) => {
+                    return virtual_class_refused(tools, class_name).await;
+                }
+                Ok(ClassKind::Unknown) => {
+                    match global_class_base(tools, &project, class_name, Made::Resource).await {
+                        Ok((native, script)) => (native, Some(script)),
+                        Err(result) => return result,
+                    }
+                }
+                Ok(ClassKind::Scene | ClassKind::Other) => {
+                    return unknown(class_name.to_string());
+                }
+                Err(McpError::Validation(problem)) => return unknown(problem),
+                Err(error) => return class_check_failed(&error),
             };
             let file = match resolve_new_file(&project, path) {
                 Ok(file) => file,
@@ -448,7 +481,11 @@ async fn create_resource(tools: &ToolManager, args: &Value) -> ToolResult {
                 }
             };
             let uid = uid_text(random_uid());
-            let body = empty_resource_text(class_name, &uid);
+            let body = scene_text::new_resource(
+                &native_type,
+                &uid,
+                script.as_ref().map(|script| (class_name, script)),
+            );
             match create_new_file(&file, &body) {
                 Ok(()) => {}
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => {
@@ -467,12 +504,21 @@ async fn create_resource(tools: &ToolManager, args: &Value) -> ToolResult {
                 }
             }
             let res_path = res_display(&project, &file);
-            let (verified, check) = match tools.cli.check_resource_load(&project, &res_path).await {
-                Ok(load) if load.loaded && load.class == class_name => (
+            let load = match &script {
+                None => Some(tools.cli.check_resource_load(&project, &res_path).await),
+                // Loading makes an instance, which runs the script's own code.
+                Some(_) => None,
+            };
+            let (verified, check) = match load {
+                None => (
+                    false,
+                    "not loaded to check it, because that would run the script".to_string(),
+                ),
+                Some(Ok(load)) if load.loaded && load.class == class_name => (
                     true,
                     "Godot loads it (checked in a headless run)".to_string(),
                 ),
-                Ok(load) => {
+                Some(Ok(load)) => {
                     // The file is the one this call made, so removing it leaves the project as it was.
                     let _ = std::fs::remove_file(&file);
                     let seen = if load.loaded {
@@ -491,7 +537,7 @@ async fn create_resource(tools: &ToolManager, args: &Value) -> ToolResult {
                         ],
                     );
                 }
-                Err(error) => (
+                Some(Err(error)) => (
                     false,
                     format!(
                         "the load check could not run ({error}), so it is not verified that Godot loads it"
@@ -502,7 +548,7 @@ async fn create_resource(tools: &ToolManager, args: &Value) -> ToolResult {
                 Ok(UidCacheUpdate::Recorded(_)) => " Its uid is recorded in .godot/uid_cache.bin.",
                 Ok(UidCacheUpdate::Missing) | Err(_) => "",
             };
-            ToolResult::json(&json!({
+            let mut answer = json!({
                 "resource_path": res_path,
                 "class_name": class_name,
                 "uid": uid,
@@ -510,17 +556,37 @@ async fn create_resource(tools: &ToolManager, args: &Value) -> ToolResult {
                 "source": "disk",
                 "project_dir": shown_path(&project),
                 "message": format!("Created {res_path} as text; {check}.{cache} Open the editor to let Godot import it."),
-            }))
+            });
+            if let Some(script) = &script {
+                answer["script"] = json!(script.res_path);
+            }
+            ToolResult::json(&answer)
         }
         Err(error) => super::bridge_error_result(&error),
     }
 }
 
-/// The text Godot saves for a new resource of `class` whose values are all defaults: the header
-/// with its uid and an empty `[resource]` section, without which the text loader stops at
-/// "Unexpected end of file".
-fn empty_resource_text(class: &str, uid: &str) -> String {
-    format!("[gd_resource type=\"{class}\" format=3 uid=\"{uid}\"]\n\n[resource]\n")
+/// The engine can make an instance of `class`, but one that does nothing: its methods are left to
+/// a subclass. The answer names the classes that can be used.
+async fn virtual_class_refused(tools: &ToolManager, class: &str) -> ToolResult {
+    let usable = match tools.cli.resource_classes_of(class).await {
+        Ok(usable) => usable,
+        Err(error) => return class_check_failed(&error),
+    };
+    let extend = format!("Or a global class_name whose script extends {class}");
+    let message = format!(
+        "{class} is a virtual class: an empty one does nothing, so no resource of it was made"
+    );
+    if usable.is_empty() {
+        return ToolResult::error(message, &[&extend]);
+    }
+    ToolResult::error(
+        message,
+        &[
+            &format!("Use a class that extends it: {}", usable.join(", ")),
+            &extend,
+        ],
+    )
 }
 
 /// The class could not be checked because the engine could not be run; nothing was written.

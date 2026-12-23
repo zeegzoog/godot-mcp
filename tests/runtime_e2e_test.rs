@@ -6249,6 +6249,80 @@ async fn created_resource_without_an_editor_loads_and_takes_properties() {
     );
 }
 
+/// Without an editor a resource of the project's own class is written from the class cache, and
+/// Godot is not asked to load it: that would run the script. Virtual classes are refused.
+#[tokio::test]
+#[ignore = "needs GODOT_PATH pointing at a Godot 4.5+ executable"]
+async fn a_script_class_resource_without_an_editor_is_not_run_but_loads() {
+    let _ = IGNORE;
+    let project = project_dir_with_scripts();
+    let root = project.path();
+    std::fs::write(
+        root.join("scripts/item.gd"),
+        "class_name Item\nextends Resource\n\n@export var power: int = 3\n\nfunc _init() -> void:\n\tFileAccess.open(\"res://ran.txt\", FileAccess.WRITE).store_string(\"ran\")\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("scripts/load_item.gd"),
+        "extends SceneTree\n\nfunc _initialize() -> void:\n\tvar loaded: Resource = load(\"res://sword.tres\")\n\tprint(\"LOADED \", loaded is Item, \" \", loaded.power)\n\tquit(0)\n",
+    )
+    .unwrap();
+    let tools = manager(root);
+    let create = |class: &'static str| {
+        let tools = &tools;
+        async move {
+            call(
+                tools,
+                "godot_create_resource",
+                json!({"class_name": class, "resource_path": "res://sword.tres", "project_path": root}),
+            )
+            .await
+        }
+    };
+    let unlisted = create("Item").await;
+    assert!(
+        unlisted.is_error && text_of(&unlisted).contains("godot_resave_resources"),
+        "a class the project has not registered yet: {}",
+        text_of(&unlisted)
+    );
+    let scan = call(
+        &tools,
+        "godot_resave_resources",
+        json!({"project_path": root}),
+    )
+    .await;
+    assert!(!scan.is_error, "{}", text_of(&scan));
+
+    for (class, needle) in [
+        ("Texture2D", "ImageTexture"),
+        ("AudioStream", "AudioStreamWAV"),
+    ] {
+        let refused = create(class).await;
+        assert!(
+            refused.is_error && text_of(&refused).contains(needle),
+            "{class}: {}",
+            text_of(&refused)
+        );
+    }
+    let made = create("Item").await;
+    assert!(!made.is_error, "{}", text_of(&made));
+    assert!(
+        !root.join("ran.txt").exists(),
+        "creating the resource ran the script"
+    );
+    let loaded = call(
+        &tools,
+        "godot_run_script",
+        json!({"script": "res://scripts/load_item.gd", "project_path": root, "timeout_seconds": 30}),
+    )
+    .await;
+    assert!(
+        text_of(&loaded).contains("LOADED true 3"),
+        "{}",
+        text_of(&loaded)
+    );
+}
+
 /// godot_create_scene without an editor writes a root name with characters the scene format
 /// quotes (a backslash, a newline, brackets) so that Godot loads it, and the name it reports is
 /// the one Godot itself keeps when the editor sets `Node.name` to the same text.

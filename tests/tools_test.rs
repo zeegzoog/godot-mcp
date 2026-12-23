@@ -1695,6 +1695,69 @@ esac
     );
 }
 
+/// Without an editor a resource of a script class is written from the class cache, naming the
+/// script by its uid, and it says that Godot did not load it.
+#[tokio::test]
+async fn create_resource_without_an_editor_writes_a_script_class_from_the_cache() {
+    let project = project_dir();
+    let root = project.path();
+    std::fs::create_dir_all(root.join(".godot")).expect("mkdir");
+    let entry = |class: &str, base: &str, path: &str, is_abstract: bool| {
+        format!(
+            "{{\n\"base\": &\"{base}\",\n\"class\": &\"{class}\",\n\"icon\": \"\",\n\"is_abstract\": {is_abstract},\n\"is_tool\": false,\n\"language\": &\"GDScript\",\n\"path\": \"{path}\"\n}}"
+        )
+    };
+    std::fs::write(
+        root.join(".godot/global_script_class_cache.cfg"),
+        format!(
+            "list=[{}, {}, {}, {}, {}]\n",
+            entry("Item", "Resource", "res://item.gd", false),
+            entry("Blade", "Item", "res://blade.gd", false),
+            entry("BaseItem", "Resource", "res://base.gd", true),
+            entry("Actor", "Node", "res://actor.gd", false),
+            entry("Gone", "Resource", "res://gone.gd", false),
+        ),
+    )
+    .expect("class cache");
+    for name in ["item", "blade", "base", "actor"] {
+        std::fs::write(root.join(format!("{name}.gd")), "extends Resource\n").expect("script");
+    }
+    std::fs::write(root.join("blade.gd.uid"), "uid://blade1\n").expect("uid");
+    let create = |class: &'static str| {
+        call_classified(
+            "godot_create_resource",
+            json!({"resource_path": "res://made.tres", "class_name": class, "project_path": root}),
+        )
+    };
+    for (class, needle) in [
+        ("BaseItem", "@abstract"),
+        ("Actor", "not a Resource"),
+        ("Gone", "not in the project"),
+        ("Texture2D", "ImageTexture"),
+        ("Nope", "Unknown resource class"),
+    ] {
+        let refused = create(class).await;
+        assert!(refused.is_error, "{class}: {}", text(&refused));
+        assert!(
+            text(&refused).contains(needle),
+            "{class}: {}",
+            text(&refused)
+        );
+        assert!(!root.join("made.tres").exists(), "{class}");
+    }
+    let made = script_answer(&create("Blade").await);
+    assert_eq!(made["class_name"], "Blade", "{made}");
+    assert_eq!(made["script"], "res://blade.gd", "{made}");
+    assert_eq!(made["verified"], false, "{made}");
+    let uid = made["uid"].as_str().expect("uid");
+    assert_eq!(
+        std::fs::read_to_string(root.join("made.tres")).expect("made"),
+        format!(
+            "[gd_resource type=\"Resource\" script_class=\"Blade\" format=3 uid=\"{uid}\"]\n\n[ext_resource type=\"Script\" uid=\"uid://blade1\" path=\"res://blade.gd\" id=\"1_script\"]\n\n[resource]\nscript = ExtResource(\"1_script\")\n"
+        )
+    );
+}
+
 /// godot_set_resource_properties refuses a path that is not a resource file, an empty change and
 /// a missing file before any engine is started.
 #[tokio::test]

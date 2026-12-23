@@ -122,7 +122,9 @@ jobs:
           echo "Godot $build"
           curl -fsSL -o godot.zip "https://github.com/godotengine/godot-builds/releases/download/${build}/Godot_v${build}_win64.exe.zip"
           folder="$(cygpath -u "$RUNNER_TEMP")/godot"
-          unzip -q godot.zip -d "$folder"
+          mkdir -p "$folder"
+          # Git Bash on the runner has no unzip; the tar that comes with Windows reads zip files.
+          "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf godot.zip -C "$(cygpath -w "$folder")"
           echo "GODOT_PATH=$(cygpath -w "$folder/Godot_v${build}_win64.exe")" >> "$GITHUB_ENV"
           echo "GODOT_CONSOLE_PATH=$(cygpath -w "$folder/Godot_v${build}_win64_console.exe")" >> "$GITHUB_ENV"
 

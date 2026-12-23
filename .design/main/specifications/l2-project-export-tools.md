@@ -1,6 +1,6 @@
 # Project Export Tools (Realization)
 
-**Version:** 1.3.0
+**Version:** 1.4.0
 **Status:** Stable
 **Layer:** implementation
 **Implements:** l1-project-export.md
@@ -35,7 +35,7 @@ The export tools have no editor-side half: everything runs in `src/tools/export.
 | EX-4 Confined output | `output_file` in `src/tools/export.rs`: inside the project, outside `.godot/`, a file (or an existing `.app` bundle of a macOS preset), never the extension of a project file (`SOURCE_EXTENSIONS`); an existing `.app` folder of a macOS preset, or a fresh `<stem>.xcodeproj` beside the output for the Apple embedded platforms, is taken as the output | `export_outputs_and_preset_names_are_checked_before_godot_runs`; `a_macos_export_to_an_app_bundle_reports_the_bundle`; `an_app_bundle_without_info_plist_is_an_error`; `a_stale_app_bundle_is_not_taken_for_a_new_export`; `an_ios_project_only_export_reports_the_xcode_project` |
 | EX-5 Imported before exported | The export runs `import_project_within` first; it is skipped with `import: false` or while an editor has the project open | `an_export_imports_first_and_reports_the_written_pack` |
 | EX-6 Honest result | The answer carries `ok`, the path, the size, the exit code, the duration and the log; a missing preset, a missing template, a failed import, no file written and a timeout are errors; `output_kind` and `xcode_project` in the answer, the size of a folder as the total of its regular files | `an_unknown_preset_is_refused_before_anything_is_imported`; `a_missing_export_template_is_named_with_a_way_out`; `an_export_that_writes_no_file_is_an_error` |
-| EX-7 Bounded, no injection | `timeout_seconds` (1 to 3600) for the import and for the export, each; a run over the limit is killed with its process tree; no caller string reaches the command line as a bare argument | `export_outputs_and_preset_names_are_checked_before_godot_runs`; `creating_a_preset_needs_a_platform` |
+| EX-7 Bounded, no injection | `timeout_seconds` (1 to 3600) for the import and for the export, each; a run over the limit is killed with its process tree; both end with the server, also a server that is killed (`TiedChild`, [l2-tool-handlers.md](l2-tool-handlers.md) §5.18); no caller string reaches the command line as a bare argument | `export_outputs_and_preset_names_are_checked_before_godot_runs`; `creating_a_preset_needs_a_platform`; `an_import_ends_with_a_killed_server`; `an_export_ends_with_a_killed_server` |
 | EX-8 Pack check | `src/tools/pack_run.rs` (§5.15 of the tool handlers) | `a_pack_run_names_a_file_the_game_loads_by_a_built_path` (`tests/export_e2e_test.rs`) and the stand-in tests of the command line, the missing files and the refused arguments |
 | EX-9 One export, one engine | `chosen_godot` in `src/tools/export.rs` checks `godot_path` (absolute, an existing file, executable on Unix, and after links are resolved `GODOT_PATH` or an entry of `GODOT_MCP_GODOT_PATHS`) before anything runs; one `CliRunner` of that executable lists the presets, imports and exports, and the answer carries `godot_path` | `an_export_runs_the_godot_executable_named_by_godot_path`; `a_godot_path_that_is_not_an_absolute_executable_is_refused_before_godot_runs` |
 
@@ -61,3 +61,4 @@ The export tools have no editor-side half: everything runs in `src/tools/export.
 | 1.1.0 | 2026-11-27 | Agent (magic.spec) | [ADDED] The row of EX-8. [MODIFIED] The row of EX-1. Source: pull requests 150 and 151. Stable → RFC → Stable after Post-Update Review. |
 | 1.2.0 | 2026-12-02 | Agent (magic.spec) | [ADDED] The row of EX-9 (`godot_path`). Stable → RFC → Stable after Post-Update Review. |
 | 1.3.0 | 2026-12-11 | Agent (magic.spec) | [MODIFIED] The rows of EX-1, EX-4 and EX-6. Source: pull requests 221, 226 and 231. Stable → RFC → Stable after Post-Update Review. |
+| 1.4.0 | 2026-12-23 | Agent (magic.spec) | [MODIFIED] The EX-7 row: an export and its import end with a killed server. Source: pull request 257. Stable → RFC → Stable after Post-Update Review. |
